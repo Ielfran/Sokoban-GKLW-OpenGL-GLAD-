@@ -11,7 +11,7 @@ rem === Output name ===
 set OUTPUT=%ROOT%main.exe
 
 rem === All engine/source files (no duplicates!) ===
-set CORE=window.cpp input.cpp game.cpp level.cpp shader.cpp grid.cpp mesh.cpp
+set CORE=window.cpp input.cpp game.cpp level.cpp shader.cpp grid.cpp mesh.cpp utility.cpp
 set GLAD=libs\glad.c
 
 rem === Include directories ===

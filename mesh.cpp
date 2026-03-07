@@ -10,7 +10,14 @@ void generateVertices(const Grid& grid, std::vector<float>& vertices) {
     for (int y = 0; y < grid.height; ++y) {
         for (int x = 0; x < grid.width; ++x) {
             Tile tile = grid.tiles[y * grid.width + x];
-            
+
+			if (x == grid.playerX && y == grid.playerY) {
+                tile.r = 1.0f;
+                tile.g = 0.0f;
+                tile.b = 0.0f;
+            }
+
+			
             float left = -1.0f + x * tileSize;
             float right = left + tileSize;
             float bottom = -1.0f + y * tileSize;
@@ -46,10 +53,10 @@ void setupMesh(OpenGLBuffers& buffers, const Grid& grid) {
     std::vector<float> vertices;
     std::vector<unsigned int> indices;
 
-    buffers.indexCount = indices.size();
-
     generateVertices(grid, vertices);
     generateIndices(grid, indices);
+
+    buffers.count = indices.size();
 
     glGenVertexArrays(1, &buffers.VAO);
     glGenBuffers(1, &buffers.VBO);
@@ -88,7 +95,7 @@ void updateMesh(OpenGLBuffers& buffers, const Grid& grid) {
 
 void renderMesh(const OpenGLBuffers& buffers) {
     glBindVertexArray(buffers.VAO);
-    glDrawElements(GL_TRIANGLES, buffers.indexCount, GL_UNSIGNED_INT, 0);
+    glDrawElements(GL_TRIANGLES, buffers.count, GL_UNSIGNED_INT, 0);
     glBindVertexArray(0);
 }
 

@@ -1,10 +1,9 @@
 #include <glad/glad.h>
 #define GLFW_INCLUDE_NONE
+#include "utility.h"
 #include "shader.h"
-
 #include <stdio.h>
 #include <stdlib.h>
-
 
 static char* load_file(const char* path)
 {

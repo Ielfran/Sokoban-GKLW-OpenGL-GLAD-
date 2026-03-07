@@ -2,13 +2,7 @@
 #include <glad/glad.h>
 #include <vector>
 #include "grid.h"
-
-struct Mesh {
-  unsigned int VAO;
-  unsigned int VBO;
-  unsigned int EBO;
-  int count; 
-};
+#include "types.h"
 
 void setupMesh(OpenGLBuffers& buffers, const Grid& grid);
 void updateMesh(OpenGLBuffers& buffers, const Grid& grid);

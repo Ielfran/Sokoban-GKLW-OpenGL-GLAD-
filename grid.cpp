@@ -15,45 +15,45 @@ void setTileColor(Tile& tile,TileType type)
     }
 }
 
-void loadLevel(const LevelData& level, Grid& grid, Player& player)
-{
-    grid.width = level.width;
-    grid.height = level.height;
+// void loadLevel(const LevelData& level, Grid& grid, Player& player)
+// {
+//     grid.width = level.width;
+//     grid.height = level.height;
 
-    grid.tiles.resize(grid.width*grid.height);
-    grid.boxesRemaining=0;
+//     grid.tiles.resize(grid.width*grid.height);
+//     grid.boxesRemaining=0;
 
-    for(int y=0;y<grid.height;y++)
-    {
-        for(int x=0;x<grid.width;x++)
-        {
-            char c = level.data[y][x];
-            Tile& tile = grid.tiles[y*grid.width+x];
+//     for(int y=0;y<grid.height;y++)
+//     {
+//         for(int x=0;x<grid.width;x++)
+//         {
+//             char c = level.data[y][x];
+//             Tile& tile = grid.tiles[y*grid.width+x];
 
-            switch(c)
-            {
-                case '@': setTileColor(tile,TILE_WALL); break;
-                case 'G': setTileColor(tile,TILE_GOAL); break;
+//             switch(c)
+//             {
+//                 case '@': setTileColor(tile,TILE_WALL); break;
+//                 case 'G': setTileColor(tile,TILE_GOAL); break;
 
-                case 'B':
-                    setTileColor(tile,TILE_BOX);
-                    grid.boxesRemaining++;
-                break;
+//                 case 'B':
+//                     setTileColor(tile,TILE_BOX);
+//                     grid.boxesRemaining++;
+//                 break;
 
-                case 'P':
-                    setTileColor(tile,TILE_EMPTY);
-                    player.x=x;
-                    player.y=y;
-                    grid.playerX=x;
-                    grid.playerY=y;
-                break;
+//                 case 'P':
+//                     setTileColor(tile,TILE_EMPTY);
+//                     player.x=x;
+//                     player.y=y;
+//                     grid.playerX=x;
+//                     grid.playerY=y;
+//                 break;
 
-                default:
-                    setTileColor(tile,TILE_EMPTY);
-            }
-        }
-    }
-}
+//                 default:
+//                     setTileColor(tile,TILE_EMPTY);
+//             }
+//         }
+//     }
+// }
 
 bool isValidMove(const Grid& grid,int x,int y)
 {

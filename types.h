@@ -4,6 +4,8 @@
 enum TileType {
     TILE_EMPTY = 0,
     TILE_WALL,
+	TILE_SPECIAL,
+	TITLE_PLAYER,
     TILE_GOAL,
     TILE_BOX,
     TILE_BOX_ON_GOAL
@@ -11,7 +13,7 @@ enum TileType {
 
 struct Tile {
     TileType type;
-    float r,g,b;
+    float r, g, b;
 };
 
 struct Grid {
@@ -29,4 +31,11 @@ struct Grid {
 struct Player {
     int x;
     int y;
+};
+
+struct OpenGLBuffers {
+  unsigned int VAO;
+  unsigned int VBO;
+  unsigned int EBO;
+  int count; 
 };

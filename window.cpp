@@ -28,7 +28,7 @@ GLFWwindow* window_create(int w, int h, const char* title)
   }
 
   glfwMakeContextCurrent(win);
-
+  glfwSetInputMode(win, GLFW_STICKY_KEYS, GLFW_TRUE);
   glfwSetFramebufferSizeCallback(win, framebuffer_cb);
 
   if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
