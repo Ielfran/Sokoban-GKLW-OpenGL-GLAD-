@@ -15,26 +15,62 @@ int checkLevelSwitch(GLFWwindow* window)
 }
 
 void processInput(GLFWwindow* window, Grid& grid, Player& player, bool& win) {
-  static double lastMoveTime = 0.0;
+
+
+   static bool wPressed = false, sPressed = false, aPressed = false, dPressed = false;
+    static double lastMoveTime = 0.0;
     double currentTime = glfwGetTime();
     
     // Only allow movement every 150ms
     if (currentTime - lastMoveTime < 0.15) return;
-
+    
     int dx = 0, dy = 0;
+    bool keyJustPressed = false;
     
-    if(glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) dy = 1;
-    if(glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) dy = -1;
-    if(glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) dx = -1;
-    if(glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) dx = 1;
-    
-    if(dx != 0 || dy != 0) {
-        std::cout << "Movement detected: dx=" << dx << ", dy=" << dy << std::endl;
-        std::cout << "Player pos before: (" << player.x << "," << player.y << ")" << std::endl;
+    // Check each key with press/release tracking
+    if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) {
+        if (!wPressed) {
+            dy = 1;
+            keyJustPressed = true;
+            wPressed = true;
+        }
+    } else {
+        wPressed = false;
     }
     
-    if(dx == 0 && dy == 0) return;
-    lastMoveTime = currentTime;
+    if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) {
+        if (!sPressed) {
+            dy = -1;
+            keyJustPressed = true;
+            sPressed = true;
+        }
+    } else {
+        sPressed = false;
+    }
+    
+    if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) {
+        if (!aPressed) {
+            dx = -1;
+            keyJustPressed = true;
+            aPressed = true;
+        }
+    } else {
+        aPressed = false;
+    }
+    
+    if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) {
+        if (!dPressed) {
+            dx = 1;
+            keyJustPressed = true;
+            dPressed = true;
+        }
+    } else {
+        dPressed = false;
+    }
+	if (!keyJustPressed) return;
+    //if(dx == 0 && dy == 0) return;
+
+	lastMoveTime = currentTime;
 
     int nx = player.x + dx;
     int ny = player.y + dy;

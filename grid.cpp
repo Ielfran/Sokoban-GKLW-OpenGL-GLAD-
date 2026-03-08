@@ -67,30 +67,77 @@ bool isValidMove(const Grid& grid,int x,int y)
 
 bool tryPushBox(Grid& grid,int x,int y,int dx,int dy)
 {
-    int nx=x+dx;
-    int ny=y+dy;
+    int nx = x + dx;
+    int ny = y + dy;
+    
+    std::cout << "tryPushBox: from (" << x << "," << y << ") to (" << nx << "," << ny << ")" << std::endl;
+    std::cout << "Box type at source: " << grid.tiles[y*grid.width+x].type << std::endl;
 
-    if(!isValidMove(grid,nx,ny))
+    if(!isValidMove(grid, nx, ny)) {
+        std::cout << "Cannot push: target position invalid" << std::endl;
         return false;
-
-    Tile& target=grid.tiles[ny*grid.width+nx];
-    Tile& box=grid.tiles[y*grid.width+x];
-
-    if(target.type!=TILE_EMPTY && target.type!=TILE_GOAL)
-        return false;
-
-    if(target.type==TILE_GOAL)
-    {
-        setTileColor(target,TILE_BOX_ON_GOAL);
-        grid.boxesRemaining--;
     }
-    else
-        setTileColor(target,TILE_BOX);
 
-    if(box.type==TILE_BOX_ON_GOAL)
-        setTileColor(box,TILE_GOAL);
-    else
-        setTileColor(box,TILE_EMPTY);
+    Tile& target = grid.tiles[ny*grid.width+nx];
+    Tile& box = grid.tiles[y*grid.width+x];
+    
+    std::cout << "Target tile type before: " << target.type << std::endl;
 
+    if(target.type != TILE_EMPTY && target.type != TILE_GOAL) {
+        std::cout << "Cannot push: target occupied by type " << target.type << std::endl;
+        return false;
+    }
+
+    // Store original box type to check if it was on goal
+    bool boxWasOnGoal = (box.type == TILE_BOX_ON_GOAL);
+    
+    // Move the box
+    if(target.type == TILE_GOAL) {
+        setTileColor(target, TILE_BOX_ON_GOAL);
+        grid.boxesRemaining--;
+        std::cout << "Box pushed onto goal! Boxes remaining: " << grid.boxesRemaining << std::endl;
+    } else {
+        setTileColor(target, TILE_BOX);
+    }
+    
+    // Clear old box position
+    if(boxWasOnGoal) {
+        setTileColor(box, TILE_GOAL);
+        std::cout << "Box was on goal, restoring goal" << std::endl;
+    } else {
+        setTileColor(box, TILE_EMPTY);
+    }
+    
+    std::cout << "Box pushed successfully" << std::endl;
     return true;
 }
+
+// bool tryPushBox(Grid& grid,int x,int y,int dx,int dy)
+// {
+//     int nx=x+dx;
+//     int ny=y+dy;
+
+//     if(!isValidMove(grid,nx,ny))
+//         return false;
+
+//     Tile& target=grid.tiles[ny*grid.width+nx];
+//     Tile& box=grid.tiles[y*grid.width+x];
+
+//     if(target.type!=TILE_EMPTY && target.type!=TILE_GOAL)
+//         return false;
+
+//     if(target.type==TILE_GOAL)
+//     {
+//         setTileColor(target,TILE_BOX_ON_GOAL);
+//         grid.boxesRemaining--;
+//     }
+//     else
+//         setTileColor(target,TILE_BOX);
+
+//     if(box.type==TILE_BOX_ON_GOAL)
+//         setTileColor(box,TILE_GOAL);
+//     else
+//         setTileColor(box,TILE_EMPTY);
+
+//     return true;
+// }

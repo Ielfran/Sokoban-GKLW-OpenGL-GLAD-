@@ -1,599 +1,121 @@
-#include "game.h"
-#include "types.h"
+Great idea! Moving levels to external text files makes it much easier to add and modify levels. Let me explain the Y-axis issue and provide the file loading code.
+
+## Why levels are read top-to-bottom but displayed bottom-to-top:
+
+In your coordinate system:
+- **Level file**: First line = top of screen (y=0)
+- **OpenGL**: Bottom of screen is y=-1, top is y=1
+- Your `generateVertices` uses: `float bottom = -1.0f + y * tileSize` where y=0 is bottom
+
+This means when you read the level file from top-to-bottom, you need to flip the Y coordinate when storing in the grid.
+
+## Here's the complete level file loader:
+
+**Create a new file `level_loader.cpp`:**
+
+```cpp
 #include "level.h"
 #include "grid.h"
-
-bool loadLevel(const LevelData& level, Grid& grid, Player& player)
-{
-  if (!level.data || level.width <= 0 || level.height <= 0) {
-	return false;
-  }
-
-  grid.width = level.width;
-  grid.height = level.height;
-  grid.tiles.resize(grid.width * grid.height);
-  grid.boxesRemaining = 0;
-
-  for (int y = 0; y < grid.height; y++) {
-	for (int x = 0; x < grid.width ; x++) {
-	  char c = level.data[y][x];
-	  Tile& tile = grid.tiles[y * grid.width + x];
-
-	  switch(c) {
-		case '@': setTileColor(tile, TILE_WALL); break;
-	    case 'G': setTileColor(tile, TILE_GOAL); break;
-	    case 'B':
-		  setTileColor(tile, TILE_BOX);
-		  grid.boxesRemaining++;
-		  break;
-	    case 'P':
-		  setTileColor(tile, TILE_EMPTY);
-		  player.x = x;
-		  player.y = y;
-		  grid.playerX = x;
-		  grid.playerY = y;
-		  break;
-	    default:
-		  setTileColor(tile, TILE_EMPTY);
-		  break;
-	  }
-	}
-  }
-  return true;
-}
-#include "grid.h"
+#include "game.h"
 #include <iostream>
+#include <fstream>
+#include <string>
+#include <vector>
+#include <sstream>
 
-void setTileColor(Tile& tile,TileType type)
-{
-    tile.type=type;
-
-    switch(type)
-    {
-        case TILE_EMPTY: tile.r=1; tile.g=1; tile.b=1; break;
-        case TILE_WALL: tile.r=.5; tile.g=.5; tile.b=.5; break;
-        case TILE_GOAL: tile.r=0; tile.g=1; tile.b=0; break;
-        case TILE_BOX: tile.r=0; tile.g=0; tile.b=0; break;
-        case TILE_BOX_ON_GOAL: tile.r=0; tile.g=.5; tile.b=0; break;
+// Function to load level from text file
+bool loadLevelFromFile(const std::string& filename, LevelData& levelData) {
+    std::ifstream file(filename);
+    if (!file.is_open()) {
+        std::cerr << "Failed to open level file: " << filename << std::endl;
+        return false;
     }
-}
-
-// void loadLevel(const LevelData& level, Grid& grid, Player& player)
-// {
-//     grid.width = level.width;
-//     grid.height = level.height;
-
-//     grid.tiles.resize(grid.width*grid.height);
-//     grid.boxesRemaining=0;
-
-//     for(int y=0;y<grid.height;y++)
-//     {
-//         for(int x=0;x<grid.width;x++)
-//         {
-//             char c = level.data[y][x];
-//             Tile& tile = grid.tiles[y*grid.width+x];
-
-//             switch(c)
-//             {
-//                 case '@': setTileColor(tile,TILE_WALL); break;
-//                 case 'G': setTileColor(tile,TILE_GOAL); break;
-
-//                 case 'B':
-//                     setTileColor(tile,TILE_BOX);
-//                     grid.boxesRemaining++;
-//                 break;
-
-//                 case 'P':
-//                     setTileColor(tile,TILE_EMPTY);
-//                     player.x=x;
-//                     player.y=y;
-//                     grid.playerX=x;
-//                     grid.playerY=y;
-//                 break;
-
-//                 default:
-//                     setTileColor(tile,TILE_EMPTY);
-//             }
-//         }
-//     }
-// }
-
-bool isValidMove(const Grid& grid,int x,int y)
-{
-    if(x<0||y<0||x>=grid.width||y>=grid.height)
-        return false;
-
-    const Tile& tile=grid.tiles[y*grid.width+x];
-
-    return tile.type!=TILE_WALL;
-}
-
-bool tryPushBox(Grid& grid,int x,int y,int dx,int dy)
-{
-    int nx=x+dx;
-    int ny=y+dy;
-
-    if(!isValidMove(grid,nx,ny))
-        return false;
-
-    Tile& target=grid.tiles[ny*grid.width+nx];
-    Tile& box=grid.tiles[y*grid.width+x];
-
-    if(target.type!=TILE_EMPTY && target.type!=TILE_GOAL)
-        return false;
-
-    if(target.type==TILE_GOAL)
-    {
-        setTileColor(target,TILE_BOX_ON_GOAL);
-        grid.boxesRemaining--;
+    
+    std::vector<std::string> lines;
+    std::string line;
+    int maxWidth = 0;
+    
+    // Read all lines and find maximum width
+    while (std::getline(file, line)) {
+        // Skip empty lines
+        if (line.empty()) continue;
+        
+        lines.push_back(line);
+        if (line.length() > maxWidth) {
+            maxWidth = line.length();
+        }
     }
-    else
-        setTileColor(target,TILE_BOX);
-
-    if(box.type==TILE_BOX_ON_GOAL)
-        setTileColor(box,TILE_GOAL);
-    else
-        setTileColor(box,TILE_EMPTY);
-
+    
+    file.close();
+    
+    if (lines.empty()) {
+        std::cerr << "Level file is empty: " << filename << std::endl;
+        return false;
+    }
+    
+    // Create level data
+    int height = lines.size();
+    int width = maxWidth;
+    
+    // Allocate memory for level data
+    const char** levelArray = new const char*[height];
+    for (int y = 0; y < height; y++) {
+        // Pad each line to maxWidth with spaces
+        std::string paddedLine = lines[y];
+        paddedLine.resize(width, ' ');
+        
+        // Allocate and copy the string
+        char* lineCopy = new char[width + 1];
+        strcpy_s(lineCopy, width + 1, paddedLine.c_str());
+        levelArray[y] = lineCopy;
+    }
+    
+    levelData.data = levelArray;
+    levelData.width = width;
+    levelData.height = height;
+    
+    std::cout << "Loaded level from " << filename << ": " << width << "x" << height << std::endl;
     return true;
 }
-#include "input.h"
-#include "grid.h"
 
-int checkLevelSwitch(GLFWwindow* window)
-{
-   if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
-	 glfwSetWindowShouldClose(window, 1);
-
-   if(glfwGetKey(window,GLFW_KEY_1)==GLFW_PRESS) return 0;
-   if(glfwGetKey(window,GLFW_KEY_2)==GLFW_PRESS) return 1;
-   if(glfwGetKey(window,GLFW_KEY_3)==GLFW_PRESS) return 2;
-
-   return -1;
-}
-
-void processInput(GLFWwindow* window, Grid& grid, Player& player, bool& win) {
-    int dx = 0, dy = 0;
-    
-    if(glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) dy = 1;
-    if(glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) dy = -1;
-    if(glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) dx = -1;
-    if(glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) dx = 1;
-    
-    if(dx == 0 && dy == 0) return;
-    
-    int nx = player.x + dx;
-    int ny = player.y + dy;
-    
-    // ✅ Add bounds check
-    if (nx < 0 || nx >= grid.width || ny < 0 || ny >= grid.height) {
-        return;  // Out of bounds, ignore movement
-    }
-    
-    Tile& target = grid.tiles[ny * grid.width + nx];
-    
-    if(target.type == TILE_BOX || target.type == TILE_BOX_ON_GOAL) {
-        if(tryPushBox(grid, nx, ny, dx, dy)) {
-            player.x = nx;
-            player.y = ny;
+// Function to free level data
+void freeLevelData(LevelData& levelData) {
+    if (levelData.data) {
+        for (int y = 0; y < levelData.height; y++) {
+            delete[] levelData.data[y];
         }
+        delete[] levelData.data;
+        levelData.data = nullptr;
     }
-    else if(isValidMove(grid, nx, ny)) {
-        player.x = nx;
-        player.y = ny;
-    }
-    
-    grid.playerX = player.x;
-    grid.playerY = player.y;
-    
-    if(grid.boxesRemaining == 0)
-        win = true;
 }
-#include "level.h"
 
-const char* level1[] = {
-"@@@@@@@@@@",
-"@   @@   @",
-"@  B###  @",
-"@   @@   @",
-"@@@@@@@@@@"
-};
-
-const char* level2[] = {
-"GGGGGGGGGG",
-"G        G",
-"G @@@@@@ G",
-"G @    @ G",
-"G @ PB# @ G",
-"G @ @@ @ G",
-"G @@@@ @ G",
-"G      @ G",
-"G@@@@@@@ G",
-"GGGGGGGGGG"
-};
-
-const char* level3[] = {
-"GGGGGGGGGG",
-"G        G",
-"G  P     G",
-"G   B    G",
-"G    G   G",
-"G        G",
-"G        G",
-"G        G",
-"G        G",
-"GGGGGGGGGG"
-};
-
-LevelData LEVELS[] =
-{
-    { level1,10,5 },
-    { level2,10,10 },
-    { level3,10,10 }
-};
-
-int LEVEL_COUNT = sizeof(LEVELS)/sizeof(LevelData);
-#include <glad/glad.h>
-#include <GLFW/glfw3.h>
-#include <iostream>
-#include "window.h"
-#include "input.h"
-#include "shader.h"
-#include "mesh.h"
-#include "grid.h"
-#include "game.h"
-
-constexpr int width = 800;
-constexpr int height = 800;
-
-int main()
-{
-  GLFWwindow* window = window_create(width, height, "Sokoban");
-
-  if (!window) {
-	std::cerr << "The window cannot be created\n";
-	glfwTerminate();
-	return -1;
-  }
-  
-  ShaderProgram shader = shader_create("shaders/shader.vert","shaders/shader.frag");
-
-  Grid grid;
-  Player player;
-  OpenGLBuffers meshBuffers = {0};
-  bool gameWon = false;
-  int currentLevel = 0;
-
-  if (currentLevel < LEVEL_COUNT) {
-	loadLevel(LEVELS[currentLevel], grid, player);
-	setupMesh(meshBuffers, grid);
-  } else {
-	std::cerr << "No levels to load\n";
-	glfwTerminate();
-	return -1;
-  }
-
-  while (!glfwWindowShouldClose(window)) {
-	int levelSwitch = checkLevelSwitch(window);
-
-	if (levelSwitch >= 0 && levelSwitch < LEVEL_COUNT) {
-	  currentLevel = levelSwitch;
-	  loadLevel(LEVELS[currentLevel], grid, player);
-	  updateMesh(meshBuffers, grid);
-	  gameWon = false;
-	}
-
-	if (!gameWon) {
-	  processInput(window, grid, player, gameWon);
-	  updateMesh(meshBuffers, grid);
-	}
-	
-	glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
-	glClear(GL_COLOR_BUFFER_BIT);
-
-	shader_use(shader);
-	renderMesh(meshBuffers);
-
-	glfwSwapBuffers(window);
-	glfwPollEvents();
-  }
-  cleanupMesh(meshBuffers);
-  shader_destroy(&shader);
-  glfwTerminate();
-  return 0;
-}
-#include "mesh.h"
-#include <glad/glad.h>
-#include <iostream>
-
-void generateVertices(const Grid& grid, std::vector<float>& vertices) {
-    vertices.clear();
-    
-    float tileSize = 2.0f / grid.width; // Use the width for simplicity (square grid)
-    
-    for (int y = 0; y < grid.height; ++y) {
-        for (int x = 0; x < grid.width; ++x) {
-            Tile tile = grid.tiles[y * grid.width + x];
-
-			if (x == grid.playerX && y == grid.playerY) {
-                tile.r = 1.0f;
-                tile.g = 0.0f;
-                tile.b = 0.0f;
-            }
-
-			
-            float left = -1.0f + x * tileSize;
-            float right = left + tileSize;
-            float bottom = -1.0f + y * tileSize;
-            float top = bottom + tileSize;
+// Load all levels from assets folder
+bool loadAllLevels(const std::string& folderPath, std::vector<LevelData>& levels) {
+    // For simplicity, we'll look for level1.txt, level2.txt, etc.
+    for (int i = 1; i <= 10; i++) {
+        std::string filename = folderPath + "/level" + std::to_string(i) + ".txt";
+        std::ifstream testFile(filename);
+        if (testFile.good()) {
+            testFile.close();
             
-            // Push the vertices for the current tile
-            vertices.push_back(left);  vertices.push_back(bottom);  vertices.push_back(tile.r); vertices.push_back(tile.g); vertices.push_back(tile.b); // Bottom Left
-            vertices.push_back(right); vertices.push_back(bottom);  vertices.push_back(tile.r); vertices.push_back(tile.g); vertices.push_back(tile.b); // Bottom Right
-            vertices.push_back(right); vertices.push_back(top);     vertices.push_back(tile.r); vertices.push_back(tile.g); vertices.push_back(tile.b); // Top Right
-            vertices.push_back(left);  vertices.push_back(top);     vertices.push_back(tile.r); vertices.push_back(tile.g); vertices.push_back(tile.b); // Top Left
+            LevelData level;
+            if (loadLevelFromFile(filename, level)) {
+                levels.push_back(level);
+                std::cout << "Loaded level " << i << std::endl;
+            }
         }
     }
-}
-
-void generateIndices(const Grid& grid, std::vector<unsigned int>& indices) {
-    indices.clear();
     
-    // Generate indices for each tile
-    for (int i = 0; i < grid.width * grid.height; ++i) {
-        int startIdx = i * 4;
-        
-        indices.push_back(startIdx);       // Bottom left
-        indices.push_back(startIdx + 1);   // Bottom right
-        indices.push_back(startIdx + 2);   // Top right
-        
-        indices.push_back(startIdx);       // Bottom left
-        indices.push_back(startIdx + 2);   // Top right
-        indices.push_back(startIdx + 3);   // Top left
-    }
+    return !levels.empty();
 }
+```
 
-void setupMesh(OpenGLBuffers& buffers, const Grid& grid) {
-    std::vector<float> vertices;
-    std::vector<unsigned int> indices;
+**Update `level.h` to include the new functions:**
 
-    generateVertices(grid, vertices);
-    generateIndices(grid, indices);
-
-    buffers.count = indices.size();
-
-    glGenVertexArrays(1, &buffers.VAO);
-    glGenBuffers(1, &buffers.VBO);
-    glGenBuffers(1, &buffers.EBO);
-
-    glBindVertexArray(buffers.VAO);
-
-    // VBO: Vertex buffer for positions and colors
-    glBindBuffer(GL_ARRAY_BUFFER, buffers.VBO);
-    glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(float), vertices.data(), GL_DYNAMIC_DRAW);
-
-    // EBO: Element buffer for indices
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffers.EBO);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(unsigned int), indices.data(), GL_STATIC_DRAW);
-
-    // Position attribute
-    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)0);
-    glEnableVertexAttribArray(0);
-
-    // Color attribute
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)(2 * sizeof(float)));
-    glEnableVertexAttribArray(1);
-
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
-    glBindVertexArray(0);
-}
-
-void updateMesh(OpenGLBuffers& buffers, const Grid& grid) {
-    std::vector<float> vertices;
-    generateVertices(grid, vertices);
-
-    glBindBuffer(GL_ARRAY_BUFFER, buffers.VBO);
-    glBufferSubData(GL_ARRAY_BUFFER, 0, vertices.size() * sizeof(float), vertices.data());
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
-}
-
-void renderMesh(const OpenGLBuffers& buffers) {
-    glBindVertexArray(buffers.VAO);
-    glDrawElements(GL_TRIANGLES, buffers.count, GL_UNSIGNED_INT, 0);
-    glBindVertexArray(0);
-}
-
-void cleanupMesh(OpenGLBuffers& buffers) {
-    glDeleteVertexArrays(1, &buffers.VAO);
-    glDeleteBuffers(1, &buffers.VBO);
-    glDeleteBuffers(1, &buffers.EBO);
-}
-#include <glad/glad.h>
-#define GLFW_INCLUDE_NONE
-#include "utility.h"
-#include "shader.h"
-#include <stdio.h>
-#include <stdlib.h>
-
-static char* load_file(const char* path)
-{
-    if (path == NULL)
-        return NULL;
-
-    FILE* file = NULL;
-
-    if (fopen_s(&file, path, "rb") != 0 || file == NULL)
-        return NULL;
-
-    if (fseek(file, 0, SEEK_END) != 0) {
-        fclose(file);
-        return NULL;
-    }
-
-    long size = ftell(file);
-    if (size < 0) {
-        fclose(file);
-        return NULL;
-    }
-    rewind(file);
-    char* buffer = (char*)malloc((size_t)size + 1);
-    if (buffer == NULL) {
-        fclose(file);
-        return NULL;
-    }
-    size_t bytes_read = fread(buffer, 1, (size_t)size, file);
-    if (bytes_read != (size_t)size) {
-        free(buffer);
-        fclose(file);
-        return NULL;
-    }
-    buffer[size] = '\0';
-    fclose(file);
-    return buffer;
-}
-
-static GLuint compile(GLenum type, const char* src)
-{
-  GLuint s = glCreateShader(type);
-  glShaderSource(s, 1, &src, NULL);
-  glCompileShader(s);
-  return s;
-}
-
-ShaderProgram shader_create(const char* vsPath, const char* fsPath)
-{
-  char* vsSrc = load_file(vsPath);
-  if (!vsSrc) {
-      fprintf(stderr, "Failed to load vertex shader: %s\n", vsPath);
-      exit(EXIT_FAILURE);
-  }
-
-  char* fsSrc = load_file(fsPath);
-  if (!fsSrc) {
-      fprintf(stderr, "Failed to load fragment shader: %s\n", fsPath);
-      free(vsSrc);
-      exit(EXIT_FAILURE);
-  }
-  GLuint vs = compile(GL_VERTEX_SHADER, vsSrc);
-  GLuint fs = compile(GL_FRAGMENT_SHADER, fsSrc);
-
-  ShaderProgram p;
-  p.id = glCreateProgram();
-  glAttachShader(p.id, vs);
-  glAttachShader(p.id, fs);
-  glLinkProgram(p.id);
-  
-  checkCompileErrors(p.id, 1);
-
-  glDeleteShader(vs);
-  glDeleteShader(fs);
-  glEnable(GL_BLEND);
-  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-  free(vsSrc);
-  free(fsSrc);
-  return p;
-}
-
-void shader_use(ShaderProgram s)
-{
-  glUseProgram(s.id);
-}
-
-void shader_set_float(ShaderProgram s, const char* name, float v)
-{
-  glUniform1f(glGetUniformLocation(s.id, name), v);
-}
-
-void shader_destroy(ShaderProgram* s)
-{
-  glDeleteProgram(s->id);
-}
-#include "utility.h"
-#include <iostream>
-
-void checkCompileErrors(unsigned int shader, int type) {
-    int success;
-    char infoLog[1024];
-    
-    if (type == 1) { // Program
-        glGetProgramiv(shader, GL_LINK_STATUS, &success);
-        if (!success) {
-            glGetProgramInfoLog(shader, 1024, NULL, infoLog);
-            std::cerr << "ERROR::PROGRAM_LINKING_ERROR\n" << infoLog << std::endl;
-        }
-    } else { // Shader
-        glGetShaderiv(shader, GL_COMPILE_STATUS, &success);
-        if (!success) {
-            glGetShaderInfoLog(shader, 1024, NULL, infoLog);
-            std::cerr << "ERROR::SHADER_COMPILATION_ERROR\n" << infoLog << std::endl;
-        }
-    }
-}
-#include <glad/glad.h>
-#define GLFW_INCLUDE_NONE
-#include <GLFW/glfw3.h>
-#include <iostream>
-#include "window.h"
-
-static void framebuffer_cb(GLFWwindow* window, int w, int h)
-{
-  glViewport(0, 0, w, h);  
-}
-
-
-GLFWwindow* window_create(int w, int h, const char* title)
-{
-  glfwInit();
-  glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-  glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
-  glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-  #ifdef __APPLE__
-    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
-  #endif
-
-  GLFWwindow* win = glfwCreateWindow(w, h, title, NULL, NULL);
-
-  if (!win) {
-	std::cerr << "Failed to create GLFW window";
-	glfwTerminate();
-  }
-
-  glfwMakeContextCurrent(win);
-
-  glfwSetFramebufferSizeCallback(win, framebuffer_cb);
-
-  if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
-	std::cerr << "Failed to initilize GLAD\n";
-  }
-
-  return win;
-}
+```cpp
 #pragma once
-#ifndef GAME_H
-#define GAME_H
-#include "types.h"
-#include "level.h"
-
-bool loadLevel(const LevelData& level, Grid& grid, Player& player);
-#endif
-#pragma once
-#include "types.h"
-#include "level.h"
-
-//void loadLevel(const LevelData& level, Grid& grid, Player& player);
-
-bool isValidMove(const Grid& grid,int x,int y);
-bool tryPushBox(Grid& grid,int x,int y,int dx,int dy);
-
-void setTileColor(Tile& tile,TileType type);
-#pragma once
-#include <GLFW/glfw3.h>
-#include "types.h"
-
-void processInput(GLFWwindow* window,Grid& grid,Player& player,bool& win);
-
-int checkLevelSwitch(GLFWwindow* window);
-#pragma once
+#include <string>
+#include <vector>
 
 struct LevelData
 {
@@ -602,85 +124,304 @@ struct LevelData
   int height;
 };
 
-extern LevelData LEVELS[];
+// External level array (will be loaded from files)
+extern std::vector<LevelData> LEVELS;
 extern int LEVEL_COUNT;
-#pragma once
-#include <glad/glad.h>
-#include <vector>
-#include "grid.h"
-#include "types.h"
 
-void setupMesh(OpenGLBuffers& buffers, const Grid& grid);
-void updateMesh(OpenGLBuffers& buffers, const Grid& grid);
-void renderMesh(const OpenGLBuffers& buffers);
-void cleanupMesh(OpenGLBuffers& buffers);
-#ifndef SHADER_H
-#define SHADER_H
+// File loading functions
+bool loadLevelFromFile(const std::string& filename, LevelData& levelData);
+void freeLevelData(LevelData& levelData);
+bool loadAllLevels(const std::string& folderPath, std::vector<LevelData>& levels);
+```
 
-#include <stdint.h>
+**Update `level.cpp` to load from files:**
 
-typedef struct {
-    unsigned int id;
-} ShaderProgram;
-
-ShaderProgram shader_create(const char* vsPath, const char* fsPath);
-void shader_use(ShaderProgram s);
-void shader_set_float(ShaderProgram s, const char* name, float v);
-void shader_destroy(ShaderProgram* s);
-
-#endif
-#pragma once
-#include <vector>
-
-enum TileType {
-    TILE_EMPTY = 0,
-    TILE_WALL,
-	TILE_SPECIAL,
-	TITLE_PLAYER,
-    TILE_GOAL,
-    TILE_BOX,
-    TILE_BOX_ON_GOAL
-};
-
-struct Tile {
-    TileType type;
-    float r, g, b;
-};
-
-struct Grid {
-    int width;
-    int height;
-
-    std::vector<Tile> tiles;
-
-    int playerX;
-    int playerY;
-
-    int boxesRemaining;
-};
-
-struct Player {
-    int x;
-    int y;
-};
-
-struct OpenGLBuffers {
-  unsigned int VAO;
-  unsigned int VBO;
-  unsigned int EBO;
-  int count; 
-};
-#ifndef UTILITY_H
-#define UTILITY_H
-
-#include <glad/glad.h>
+```cpp
+#include "level.h"
 #include <iostream>
+#include <fstream>
+#include <string>
+#include <vector>
+#include <cstring>
 
-void checkCompileErrors(unsigned int shader, int type);
+// Storage for loaded levels
+std::vector<LevelData> LEVELS;
+int LEVEL_COUNT = 0;
 
-#endif
-#pragma once
+// Function to load level from text file (implementation)
+bool loadLevelFromFile(const std::string& filename, LevelData& levelData) {
+    std::ifstream file(filename);
+    if (!file.is_open()) {
+        std::cerr << "Failed to open level file: " << filename << std::endl;
+        return false;
+    }
+    
+    std::vector<std::string> lines;
+    std::string line;
+    int maxWidth = 0;
+    
+    // Read all lines
+    while (std::getline(file, line)) {
+        // Skip empty lines
+        if (line.empty()) continue;
+        
+        lines.push_back(line);
+        if (line.length() > maxWidth) {
+            maxWidth = line.length();
+        }
+    }
+    
+    file.close();
+    
+    if (lines.empty()) {
+        std::cerr << "Level file is empty: " << filename << std::endl;
+        return false;
+    }
+    
+    // Create level data
+    int height = lines.size();
+    int width = maxWidth;
+    
+    // Allocate memory for level data
+    const char** levelArray = new const char*[height];
+    for (int y = 0; y < height; y++) {
+        // Pad each line to maxWidth with spaces
+        std::string paddedLine = lines[y];
+        paddedLine.resize(width, ' ');
+        
+        // Allocate and copy the string
+        char* lineCopy = new char[width + 1];
+        #ifdef _MSC_VER
+            strcpy_s(lineCopy, width + 1, paddedLine.c_str());
+        #else
+            strcpy(lineCopy, paddedLine.c_str());
+        #endif
+        levelArray[y] = lineCopy;
+    }
+    
+    levelData.data = levelArray;
+    levelData.width = width;
+    levelData.height = height;
+    
+    std::cout << "Loaded level from " << filename << ": " << width << "x" << height << std::endl;
+    
+    // Print the level for verification
+    for (int y = 0; y < height; y++) {
+        std::cout << levelData.data[y] << std::endl;
+    }
+    
+    return true;
+}
 
-struct GLFWwindow;
+// Function to free level data
+void freeLevelData(LevelData& levelData) {
+    if (levelData.data) {
+        for (int y = 0; y < levelData.height; y++) {
+            delete[] levelData.data[y];
+        }
+        delete[] levelData.data;
+        levelData.data = nullptr;
+    }
+}
 
-GLFWwindow* window_create(int w, int h, const char* title);
+// Load all levels from assets folder
+bool loadAllLevels(const std::string& folderPath) {
+    // Clear existing levels
+    for (auto& level : LEVELS) {
+        freeLevelData(level);
+    }
+    LEVELS.clear();
+    
+    // Look for level1.txt, level2.txt, etc.
+    for (int i = 1; i <= 20; i++) {
+        std::string filename = folderPath + "/level" + std::to_string(i) + ".txt";
+        std::ifstream testFile(filename);
+        if (testFile.good()) {
+            testFile.close();
+            
+            LevelData level;
+            if (loadLevelFromFile(filename, level)) {
+                LEVELS.push_back(level);
+                std::cout << "Loaded level " << i << std::endl;
+            }
+        } else {
+            // Stop if we don't find level1.txt or after finding some levels
+            if (i == 1) {
+                std::cerr << "No level files found in " << folderPath << std::endl;
+                return false;
+            }
+            break;
+        }
+    }
+    
+    LEVEL_COUNT = LEVELS.size();
+    std::cout << "Total levels loaded: " << LEVEL_COUNT << std::endl;
+    return LEVEL_COUNT > 0;
+}
+
+// Optional: Free all levels at program end
+void cleanupLevels() {
+    for (auto& level : LEVELS) {
+        freeLevelData(level);
+    }
+    LEVELS.clear();
+    LEVEL_COUNT = 0;
+}
+```
+
+**Update `main.cpp` to load from files:**
+
+```cpp
+#include <glad/glad.h>
+#include <GLFW/glfw3.h>
+#include <iostream>
+#include "window.h"
+#include "input.h"
+#include "shader.h"
+#include "mesh.h"
+#include "grid.h"
+#include "game.h"
+#include "level.h"
+
+constexpr int width = 800;
+constexpr int height = 800;
+
+int main()
+{
+    GLFWwindow* window = window_create(width, height, "Sokoban");
+    if (!window) {
+        std::cerr << "The window cannot be created\n";
+        glfwTerminate();
+        return -1;
+    }
+    
+    ShaderProgram shader = shader_create("shaders/shader.vert", "shaders/shader.frag");
+
+    // Load levels from assets folder
+    if (!loadAllLevels("assets/levels")) {
+        std::cerr << "Failed to load levels from assets/levels/" << std::endl;
+        glfwTerminate();
+        return -1;
+    }
+
+    Grid grid;
+    Player player;
+    player.x = -1;
+    player.y = -1;
+    
+    OpenGLBuffers meshBuffers = {0};
+    bool gameWon = false;
+    int currentLevel = 0;  // Start with first level
+
+    if (currentLevel < LEVEL_COUNT) {
+        loadLevel(LEVELS[currentLevel], grid, player);
+        if (player.x == -1 || player.y == -1) {
+            std::cerr << "ERROR: Player not found in level! Check level data format.\n";
+            glfwTerminate();
+            return -1;
+        }
+        
+        std::cout << "Player loaded at: (" << player.x << "," << player.y << ")" << std::endl;
+        setupMesh(meshBuffers, grid);
+    } else {
+        std::cerr << "No levels to load\n";
+        glfwTerminate();
+        return -1;
+    }
+
+    while (!glfwWindowShouldClose(window)) {
+        int levelSwitch = checkLevelSwitch(window);
+
+        if (levelSwitch >= 0 && levelSwitch < LEVEL_COUNT) {
+            currentLevel = levelSwitch;
+            loadLevel(LEVELS[currentLevel], grid, player);
+            updateMesh(meshBuffers, grid);
+            gameWon = false;
+            std::cout << "\n=== Switched to level " << (currentLevel + 1) << " ===\n" << std::endl;
+        }
+
+        if (!gameWon) {
+            processInput(window, grid, player, gameWon);
+            updateMesh(meshBuffers, grid);
+            
+            if (gameWon) {
+                std::cout << "\n🎉 LEVEL COMPLETE! 🎉" << std::endl;
+                std::cout << "Press 1,2,3 to switch levels\n" << std::endl;
+            }
+        }
+        
+        glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+
+        shader_use(shader);
+        renderMesh(meshBuffers);
+
+        glfwSwapBuffers(window);
+        glfwPollEvents();
+    }
+
+    cleanupMesh(meshBuffers);
+    shader_destroy(&shader);
+    cleanupLevels();  // Free level data
+    glfwTerminate();
+    return 0;
+}
+```
+
+## Create level files in `assets/levels/`:
+
+**assets/levels/level1.txt:**
+```
+@@@@@@@@@@
+@  G@@   @
+@  B###  @
+@P  @@   @
+@         
+@         
+@   @@   @
+@  B###  @
+@   @@   @
+@@@@@@@@@@
+```
+
+**assets/levels/level2.txt:**
+```
+GGGGGGGGGG
+G        G
+G @ @@@@ G
+G      @ G
+G @ PB   G
+G @    @ G
+G @@@@ @ G
+G      @ G
+G@@@@@@@ G
+GGGGGGGGGG
+```
+
+**assets/levels/level3.txt:**
+```
+GGGGGGGGGG
+G        G
+G  P     G
+G   B    G
+G    G   G
+G        G
+G        G
+G        G
+G        G
+GGGGGGGGGG
+```
+
+## Why the Y-axis is flipped:
+
+The level file is read top-to-bottom (line 0 = top of screen), but your rendering uses bottom-to-top (y=0 = bottom of screen). This is actually correct for most games - you want the first line of the file to appear at the top of the screen.
+
+If you want the level file to match exactly what you see (first line = bottom), you can modify `loadLevel` to flip the Y coordinate:
+
+```cpp
+// In loadLevel function, when storing tiles:
+int flippedY = grid.height - 1 - y;  // Flip Y coordinate
+Tile& tile = grid.tiles[flippedY * grid.width + x];
+```
+
+But honestly, it's more intuitive to have the first line of the file be the top of the screen, which is what you have now.

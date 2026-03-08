@@ -1,4 +1,6 @@
 #pragma once
+#include <string>
+#include <vector>
 
 struct LevelData
 {
@@ -7,5 +9,10 @@ struct LevelData
   int height;
 };
 
-extern LevelData LEVELS[];
+extern std::vector<LevelData> LEVELS[];
 extern int LEVEL_COUNT;
+
+int loadLevelFromFile(const char* filename, LevelData* levelData);
+void freeLevelData(LevelData* levelData);
+int loadAllLevels(const char* folderPath);
+void cleanupLevels(void);
