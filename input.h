@@ -4,4 +4,4 @@
 
 void processInput(GLFWwindow* window,Grid& grid,Player& player,bool& win);
 
-int checkLevelSwitch(GLFWwindow* window);
+int checkLevelSwitch(GLFWwindow* window, int maxLevels);

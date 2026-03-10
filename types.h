@@ -20,11 +20,9 @@ struct Grid {
     int width;
     int height;
 
-    std::vector<Tile> tiles;
-
+    Tile* tiles;
     int playerX;
     int playerY;
-
     int boxesRemaining;
 };
 

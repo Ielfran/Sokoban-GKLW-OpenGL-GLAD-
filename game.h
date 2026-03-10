@@ -4,5 +4,5 @@
 #include "types.h"
 #include "level.h"
 
-bool loadLevel(const LevelData& level, Grid& grid, Player& player);
+int loadLevel(const LevelData& level, Grid& grid, Player& player);
 #endif

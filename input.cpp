@@ -2,14 +2,22 @@
 #include "input.h"
 #include "grid.h"
 
-int checkLevelSwitch(GLFWwindow* window)
+int checkLevelSwitch(GLFWwindow* window, int maxLevels)
 {
    if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
 	 glfwSetWindowShouldClose(window, 1);
 
-   if(glfwGetKey(window,GLFW_KEY_1)==GLFW_PRESS) return 0;
-   if(glfwGetKey(window,GLFW_KEY_2)==GLFW_PRESS) return 1;
-   if(glfwGetKey(window,GLFW_KEY_3)==GLFW_PRESS) return 2;
+   for (int i = 0; i < maxLevels && i < 9; i++) {
+       if (glfwGetKey(window, GLFW_KEY_1 + i) == GLFW_PRESS) {
+           return i;
+       }
+   }
+   
+   // if(glfwGetKey(window,GLFW_KEY_1)==GLFW_PRESS) return 0;
+   // if(glfwGetKey(window,GLFW_KEY_2)==GLFW_PRESS) return 1;
+   // if(glfwGetKey(window,GLFW_KEY_3)==GLFW_PRESS) return 2;
+   // if(glfwGetKey(window,GLFW_KEY_4)==GLFW_PRESS) return 3;
+   // if(glfwGetKey(window,GLFW_KEY_5)==GLFW_PRESS) return 4;
 
    return -1;
 }
