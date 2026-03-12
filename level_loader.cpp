@@ -10,5 +10,5 @@
 
 bool loadLevelFromFile(const std::string& filename, LevelData& levelData)
 {
-  
+  return loadLevelFromFile(filename.c_str(), &levelData) != 0;
 }

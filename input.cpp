@@ -4,33 +4,25 @@
 
 int checkLevelSwitch(GLFWwindow* window, int maxLevels)
 {
-   if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
-	 glfwSetWindowShouldClose(window, 1);
+    if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
+        glfwSetWindowShouldClose(window, 1);
 
-   for (int i = 0; i < maxLevels && i < 9; i++) {
-       if (glfwGetKey(window, GLFW_KEY_1 + i) == GLFW_PRESS) {
-           return i;
-       }
-   }
-   
-   // if(glfwGetKey(window,GLFW_KEY_1)==GLFW_PRESS) return 0;
-   // if(glfwGetKey(window,GLFW_KEY_2)==GLFW_PRESS) return 1;
-   // if(glfwGetKey(window,GLFW_KEY_3)==GLFW_PRESS) return 2;
-   // if(glfwGetKey(window,GLFW_KEY_4)==GLFW_PRESS) return 3;
-   // if(glfwGetKey(window,GLFW_KEY_5)==GLFW_PRESS) return 4;
-
-   return -1;
+    for (int i = 0; i < maxLevels && i < 9; i++) {
+        if (glfwGetKey(window, GLFW_KEY_1 + i) == GLFW_PRESS) {
+            return i;
+        }
+    }
+    
+    return -1;
 }
 
 void processInput(GLFWwindow* window, Grid& grid, Player& player, bool& win) {
-
-
-   static bool wPressed = false, sPressed = false, aPressed = false, dPressed = false;
+    static bool wPressed = false, sPressed = false, aPressed = false, dPressed = false;
     static double lastMoveTime = 0.0;
     double currentTime = glfwGetTime();
     
-    // Only allow movement every 150ms
-    if (currentTime - lastMoveTime < 0.15) return;
+    // Increase delay to prevent double moves
+    if (currentTime - lastMoveTime < 0.2) return;  // Increased from 0.15 to 0.2
     
     int dx = 0, dy = 0;
     bool keyJustPressed = false;
@@ -41,6 +33,7 @@ void processInput(GLFWwindow* window, Grid& grid, Player& player, bool& win) {
             dy = 1;
             keyJustPressed = true;
             wPressed = true;
+            printf("W pressed - moving up\n");
         }
     } else {
         wPressed = false;
@@ -51,6 +44,7 @@ void processInput(GLFWwindow* window, Grid& grid, Player& player, bool& win) {
             dy = -1;
             keyJustPressed = true;
             sPressed = true;
+            printf("S pressed - moving down\n");
         }
     } else {
         sPressed = false;
@@ -61,6 +55,7 @@ void processInput(GLFWwindow* window, Grid& grid, Player& player, bool& win) {
             dx = -1;
             keyJustPressed = true;
             aPressed = true;
+            printf("A pressed - moving left\n");
         }
     } else {
         aPressed = false;
@@ -71,46 +66,66 @@ void processInput(GLFWwindow* window, Grid& grid, Player& player, bool& win) {
             dx = 1;
             keyJustPressed = true;
             dPressed = true;
+            printf("D pressed - moving right\n");
         }
     } else {
         dPressed = false;
     }
-	if (!keyJustPressed) return;
-    //if(dx == 0 && dy == 0) return;
-
-	lastMoveTime = currentTime;
-
+    
+    if (!keyJustPressed) return;
+    
+    lastMoveTime = currentTime;
+    
     int nx = player.x + dx;
     int ny = player.y + dy;
     
-    std::cout << "Attempting move to: (" << nx << "," << ny << ")" << std::endl;
+    printf("Attempting move to: (%d,%d)\n", nx, ny);
     
     // Check bounds
     if (nx < 0 || nx >= grid.width || ny < 0 || ny >= grid.height) {
-        std::cout << "Move out of bounds!" << std::endl;
+        printf("Move out of bounds!\n");
         return;
     }
     
     Tile& target = grid.tiles[ny * grid.width + nx];
-    std::cout << "Target tile type: " << target.type << std::endl;
     
-    if(target.type == TILE_BOX || target.type == TILE_BOX_ON_GOAL) {
-        std::cout << "Trying to push box..." << std::endl;
-        if(tryPushBox(grid, nx, ny, dx, dy)) {
+    // Print tile type as string
+    const char* typeStr;
+    switch(target.type) {
+        case TILE_EMPTY: typeStr = "EMPTY"; break;
+        case TILE_WALL: typeStr = "WALL"; break;
+        case TILE_SPECIAL: typeStr = "SPECIAL"; break;
+        case TILE_GOAL: typeStr = "GOAL"; break;
+        case TILE_BOX: typeStr = "BOX"; break;
+        case TILE_BOX_ON_GOAL: typeStr = "BOX_ON_GOAL"; break;
+        default: typeStr = "UNKNOWN";
+    }
+    
+    printf("Target tile type: %d (%s) at (%d,%d)\n", target.type, typeStr, nx, ny);
+    
+    if (target.type == TILE_BOX || target.type == TILE_BOX_ON_GOAL) {
+        printf("Trying to push box...\n");
+        if (tryPushBox(grid, nx, ny, dx, dy)) {
             player.x = nx;
             player.y = ny;
-            std::cout << "Box pushed, player moved" << std::endl;
+            printf("Box pushed, player moved to (%d,%d)\n", player.x, player.y);
+        } else {
+            printf("Failed to push box\n");
         }
-    }
-    else if(isValidMove(grid, nx, ny)) {
+    } else if (isValidMove(grid, nx, ny)) {
         player.x = nx;
         player.y = ny;
-        std::cout << "Player moved to: (" << player.x << "," << player.y << ")" << std::endl;
+        printf("Player moved to: (%d,%d)\n", player.x, player.y);
+    } else {
+        printf("Cannot move: tile is not walkable\n");
     }
     
     grid.playerX = player.x;
     grid.playerY = player.y;
     
-    if(grid.boxesRemaining == 0)
+    // Only trigger win once when boxesRemaining reaches 0
+    if (grid.boxesRemaining == 0 && !win) {
         win = true;
+        printf("🎉 LEVEL COMPLETE! 🎉\n");
+    }
 }

@@ -1,6 +1,35 @@
 #pragma once
 #include <vector>
 
+enum MenuState {
+  MENU_STATE_MAIN,
+  MENU_STATE_PLAYING,
+  MENU_STATE_LEVEL_SELECT,
+  MENU_STATE_SETTINGS,
+  MENU_STATE_HELP
+};
+
+struct Button {
+  float x, y, w, h;
+  const char* label;
+  int hovered;
+  float normalColor[3];
+  float hoverColor[3];
+  float textNormalColor[3];
+  float textHoverColor[3];
+  void (*onClick)(void);//Function pointer for click handler
+};
+
+struct MenuSystem {
+  MenuState currentState;
+  MenuState previousState;
+  Button mainMenuButtons[4];
+  Button levelSelectButtons[10];
+  Button settingsButtons[3];
+  int selectedLevel;
+  int showMenu;
+};
+
 enum TileType {
     TILE_EMPTY = 0,
     TILE_WALL,
@@ -19,7 +48,6 @@ struct Tile {
 struct Grid {
     int width;
     int height;
-
     Tile* tiles;
     int playerX;
     int playerY;
