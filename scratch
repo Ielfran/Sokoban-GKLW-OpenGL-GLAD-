@@ -189,12 +189,70 @@ ShaderProgram shader;
 #include "graphics.h"
 #include "text.h"
 
+static int virtualWidth = 800;
+static int virtualHeight = 600;
+static int actualWidth = 800;
+static int actualHeight = 600;
+
 void Graphics_Init2D(int width, int height) {
+    actualWidth = width;
+    actualHeight = height;
+    
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    glOrtho(0, width, 0, height, -1, 1);
+    
+    // Maintain aspect ratio while fitting virtual resolution
+    float aspectRatio = (float)virtualWidth / (float)virtualHeight;
+    float windowAspect = (float)width / (float)height;
+    
+    if (windowAspect > aspectRatio) {
+        // Window is wider than virtual - add black bars on sides
+        float scale = (float)height / (float)virtualHeight;
+        float viewportWidth = virtualWidth * scale;
+        float offset = (width - viewportWidth) / 2.0f;
+        glViewport((int)offset, 0, (int)viewportWidth, height);
+    } else {
+        // Window is taller than virtual - add black bars on top/bottom
+        float scale = (float)width / (float)virtualWidth;
+        float viewportHeight = virtualHeight * scale;
+        float offset = (height - viewportHeight) / 2.0f;
+        glViewport(0, (int)offset, width, (int)viewportHeight);
+    }
+    
+    // Set up orthographic projection with virtual resolution
+    glOrtho(0, virtualWidth, 0, virtualHeight, -1, 1);
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
+}
+
+// Helper to convert actual mouse coordinates to virtual coordinates
+void Graphics_ScreenToVirtual(int screenX, int screenY, int* virtualX, int* virtualY) {
+    float aspectRatio = (float)virtualWidth / (float)virtualHeight;
+    float windowAspect = (float)actualWidth / (float)actualHeight;
+    
+    if (windowAspect > aspectRatio) {
+        // Window is wider
+        float scale = (float)actualHeight / (float)virtualHeight;
+        float viewportWidth = virtualWidth * scale;
+        float offset = (actualWidth - viewportWidth) / 2.0f;
+        
+        *virtualX = (int)((screenX - offset) / scale);
+        *virtualY = (int)(screenY / scale);
+    } else {
+        // Window is taller
+        float scale = (float)actualWidth / (float)virtualWidth;
+        float viewportHeight = virtualHeight * scale;
+        float offset = (actualHeight - viewportHeight) / 2.0f;
+        
+        *virtualX = (int)(screenX / scale);
+        *virtualY = (int)((screenY - offset) / scale);
+    }
+    
+    // Clamp to virtual resolution bounds
+    if (*virtualX < 0) *virtualX = 0;
+    if (*virtualX > virtualWidth) *virtualX = virtualWidth;
+    if (*virtualY < 0) *virtualY = 0;
+    if (*virtualY > virtualHeight) *virtualY = virtualHeight;
 }
 
 void Graphics_DrawRect(float x, float y, float w, float h, float r, float g, float b) {
@@ -223,98 +281,58 @@ void Graphics_DrawText(const char* text, float x, float y, float scale, float r,
 #include "grid.h"
 #include <iostream>
 
-void setTileColor(Tile& tile,TileType type)
+void setTileColor(Tile& tile, TileType type)
 {
-    tile.type=type;
+    tile.type = type;
 
     switch(type)
     {
-        case TILE_EMPTY: tile.r=1; tile.g=1; tile.b=1; break;
-        case TILE_WALL: tile.r=.5; tile.g=.5; tile.b=.5; break;
-        case TILE_GOAL: tile.r=0; tile.g=1; tile.b=0; break;
-        case TILE_BOX: tile.r=0; tile.g=0; tile.b=0; break;
-        case TILE_BOX_ON_GOAL: tile.r=0; tile.g=.5; tile.b=0; break;
+        case TILE_EMPTY: tile.r = 1; tile.g = 1; tile.b = 1; break;
+        case TILE_WALL: tile.r = 0.5; tile.g = 0.5; tile.b = 0.5; break;
+        case TILE_GOAL: tile.r = 0; tile.g = 1; tile.b = 0; break;
+        case TILE_BOX: tile.r = 0; tile.g = 0; tile.b = 0; break;
+        case TILE_BOX_ON_GOAL: tile.r = 0; tile.g = 0.5; tile.b = 0; break;
+        default: break;
     }
 }
 
-// void loadLevel(const LevelData& level, Grid& grid, Player& player)
-// {
-//     grid.width = level.width;
-//     grid.height = level.height;
-
-//     grid.tiles.resize(grid.width*grid.height);
-//     grid.boxesRemaining=0;
-
-//     for(int y=0;y<grid.height;y++)
-//     {
-//         for(int x=0;x<grid.width;x++)
-//         {
-//             char c = level.data[y][x];
-//             Tile& tile = grid.tiles[y*grid.width+x];
-
-//             switch(c)
-//             {
-//                 case '@': setTileColor(tile,TILE_WALL); break;
-//                 case 'G': setTileColor(tile,TILE_GOAL); break;
-
-//                 case 'B':
-//                     setTileColor(tile,TILE_BOX);
-//                     grid.boxesRemaining++;
-//                 break;
-
-//                 case 'P':
-//                     setTileColor(tile,TILE_EMPTY);
-//                     player.x=x;
-//                     player.y=y;
-//                     grid.playerX=x;
-//                     grid.playerY=y;
-//                 break;
-
-//                 default:
-//                     setTileColor(tile,TILE_EMPTY);
-//             }
-//         }
-//     }
-// }
-
-bool isValidMove(const Grid& grid,int x,int y)
+bool isValidMove(const Grid& grid, int x, int y)
 {
-    if(x<0||y<0||x>=grid.width||y>=grid.height)
+    if (x < 0 || y < 0 || x >= grid.width || y >= grid.height)
         return false;
 
-    const Tile& tile=grid.tiles[y*grid.width+x];
-
-    return tile.type!=TILE_WALL;
+    const Tile& tile = grid.tiles[y * grid.width + x];
+    return tile.type != TILE_WALL;
 }
 
-bool tryPushBox(Grid& grid,int x,int y,int dx,int dy)
+bool tryPushBox(Grid& grid, int x, int y, int dx, int dy)
 {
     int nx = x + dx;
     int ny = y + dy;
     
     std::cout << "tryPushBox: from (" << x << "," << y << ") to (" << nx << "," << ny << ")" << std::endl;
-    std::cout << "Box type at source: " << grid.tiles[y*grid.width+x].type << std::endl;
 
-    if(!isValidMove(grid, nx, ny)) {
+    if (!isValidMove(grid, nx, ny)) {
         std::cout << "Cannot push: target position invalid" << std::endl;
         return false;
     }
 
-    Tile& target = grid.tiles[ny*grid.width+nx];
-    Tile& box = grid.tiles[y*grid.width+x];
+    Tile& target = grid.tiles[ny * grid.width + nx];
+    Tile& box = grid.tiles[y * grid.width + x];
     
     std::cout << "Target tile type before: " << target.type << std::endl;
 
-    if(target.type != TILE_EMPTY && target.type != TILE_GOAL) {
+    if (target.type != TILE_EMPTY && target.type != TILE_GOAL) {
         std::cout << "Cannot push: target occupied by type " << target.type << std::endl;
         return false;
     }
 
-    // Store original box type to check if it was on goal
+    // Store states before moving
     bool boxWasOnGoal = (box.type == TILE_BOX_ON_GOAL);
+    bool targetIsGoal = (target.type == TILE_GOAL);
     
     // Move the box
-    if(target.type == TILE_GOAL) {
+    if (targetIsGoal) {
         setTileColor(target, TILE_BOX_ON_GOAL);
         grid.boxesRemaining--;
         std::cout << "Box pushed onto goal! Boxes remaining: " << grid.boxesRemaining << std::endl;
@@ -323,79 +341,43 @@ bool tryPushBox(Grid& grid,int x,int y,int dx,int dy)
     }
     
     // Clear old box position
-    if(boxWasOnGoal) {
+    if (boxWasOnGoal) {
         setTileColor(box, TILE_GOAL);
         std::cout << "Box was on goal, restoring goal" << std::endl;
+        // IMPORTANT: Do NOT increment boxesRemaining here
+        // The box was already counted when it was first placed on the goal
     } else {
         setTileColor(box, TILE_EMPTY);
     }
     
-    std::cout << "Box pushed successfully" << std::endl;
+    std::cout << "Box pushed successfully. Boxes remaining: " << grid.boxesRemaining << std::endl;
     return true;
 }
-
-// bool tryPushBox(Grid& grid,int x,int y,int dx,int dy)
-// {
-//     int nx=x+dx;
-//     int ny=y+dy;
-
-//     if(!isValidMove(grid,nx,ny))
-//         return false;
-
-//     Tile& target=grid.tiles[ny*grid.width+nx];
-//     Tile& box=grid.tiles[y*grid.width+x];
-
-//     if(target.type!=TILE_EMPTY && target.type!=TILE_GOAL)
-//         return false;
-
-//     if(target.type==TILE_GOAL)
-//     {
-//         setTileColor(target,TILE_BOX_ON_GOAL);
-//         grid.boxesRemaining--;
-//     }
-//     else
-//         setTileColor(target,TILE_BOX);
-
-//     if(box.type==TILE_BOX_ON_GOAL)
-//         setTileColor(box,TILE_GOAL);
-//     else
-//         setTileColor(box,TILE_EMPTY);
-
-//     return true;
-// }
 #include <iostream>
 #include "input.h"
 #include "grid.h"
 
 int checkLevelSwitch(GLFWwindow* window, int maxLevels)
 {
-   if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
-	 glfwSetWindowShouldClose(window, 1);
+    if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
+        glfwSetWindowShouldClose(window, 1);
 
-   for (int i = 0; i < maxLevels && i < 9; i++) {
-       if (glfwGetKey(window, GLFW_KEY_1 + i) == GLFW_PRESS) {
-           return i;
-       }
-   }
-   
-   // if(glfwGetKey(window,GLFW_KEY_1)==GLFW_PRESS) return 0;
-   // if(glfwGetKey(window,GLFW_KEY_2)==GLFW_PRESS) return 1;
-   // if(glfwGetKey(window,GLFW_KEY_3)==GLFW_PRESS) return 2;
-   // if(glfwGetKey(window,GLFW_KEY_4)==GLFW_PRESS) return 3;
-   // if(glfwGetKey(window,GLFW_KEY_5)==GLFW_PRESS) return 4;
-
-   return -1;
+    for (int i = 0; i < maxLevels && i < 9; i++) {
+        if (glfwGetKey(window, GLFW_KEY_1 + i) == GLFW_PRESS) {
+            return i;
+        }
+    }
+    
+    return -1;
 }
 
 void processInput(GLFWwindow* window, Grid& grid, Player& player, bool& win) {
-
-
-   static bool wPressed = false, sPressed = false, aPressed = false, dPressed = false;
+    static bool wPressed = false, sPressed = false, aPressed = false, dPressed = false;
     static double lastMoveTime = 0.0;
     double currentTime = glfwGetTime();
     
-    // Only allow movement every 150ms
-    if (currentTime - lastMoveTime < 0.15) return;
+    // Increase delay to prevent double moves
+    if (currentTime - lastMoveTime < 0.2) return;  // Increased from 0.15 to 0.2
     
     int dx = 0, dy = 0;
     bool keyJustPressed = false;
@@ -406,6 +388,7 @@ void processInput(GLFWwindow* window, Grid& grid, Player& player, bool& win) {
             dy = 1;
             keyJustPressed = true;
             wPressed = true;
+            printf("W pressed - moving up\n");
         }
     } else {
         wPressed = false;
@@ -416,6 +399,7 @@ void processInput(GLFWwindow* window, Grid& grid, Player& player, bool& win) {
             dy = -1;
             keyJustPressed = true;
             sPressed = true;
+            printf("S pressed - moving down\n");
         }
     } else {
         sPressed = false;
@@ -426,6 +410,7 @@ void processInput(GLFWwindow* window, Grid& grid, Player& player, bool& win) {
             dx = -1;
             keyJustPressed = true;
             aPressed = true;
+            printf("A pressed - moving left\n");
         }
     } else {
         aPressed = false;
@@ -436,48 +421,68 @@ void processInput(GLFWwindow* window, Grid& grid, Player& player, bool& win) {
             dx = 1;
             keyJustPressed = true;
             dPressed = true;
+            printf("D pressed - moving right\n");
         }
     } else {
         dPressed = false;
     }
-	if (!keyJustPressed) return;
-    //if(dx == 0 && dy == 0) return;
-
-	lastMoveTime = currentTime;
-
+    
+    if (!keyJustPressed) return;
+    
+    lastMoveTime = currentTime;
+    
     int nx = player.x + dx;
     int ny = player.y + dy;
     
-    std::cout << "Attempting move to: (" << nx << "," << ny << ")" << std::endl;
+    printf("Attempting move to: (%d,%d)\n", nx, ny);
     
     // Check bounds
     if (nx < 0 || nx >= grid.width || ny < 0 || ny >= grid.height) {
-        std::cout << "Move out of bounds!" << std::endl;
+        printf("Move out of bounds!\n");
         return;
     }
     
     Tile& target = grid.tiles[ny * grid.width + nx];
-    std::cout << "Target tile type: " << target.type << std::endl;
     
-    if(target.type == TILE_BOX || target.type == TILE_BOX_ON_GOAL) {
-        std::cout << "Trying to push box..." << std::endl;
-        if(tryPushBox(grid, nx, ny, dx, dy)) {
+    // Print tile type as string
+    const char* typeStr;
+    switch(target.type) {
+        case TILE_EMPTY: typeStr = "EMPTY"; break;
+        case TILE_WALL: typeStr = "WALL"; break;
+        case TILE_SPECIAL: typeStr = "SPECIAL"; break;
+        case TILE_GOAL: typeStr = "GOAL"; break;
+        case TILE_BOX: typeStr = "BOX"; break;
+        case TILE_BOX_ON_GOAL: typeStr = "BOX_ON_GOAL"; break;
+        default: typeStr = "UNKNOWN";
+    }
+    
+    printf("Target tile type: %d (%s) at (%d,%d)\n", target.type, typeStr, nx, ny);
+    
+    if (target.type == TILE_BOX || target.type == TILE_BOX_ON_GOAL) {
+        printf("Trying to push box...\n");
+        if (tryPushBox(grid, nx, ny, dx, dy)) {
             player.x = nx;
             player.y = ny;
-            std::cout << "Box pushed, player moved" << std::endl;
+            printf("Box pushed, player moved to (%d,%d)\n", player.x, player.y);
+        } else {
+            printf("Failed to push box\n");
         }
-    }
-    else if(isValidMove(grid, nx, ny)) {
+    } else if (isValidMove(grid, nx, ny)) {
         player.x = nx;
         player.y = ny;
-        std::cout << "Player moved to: (" << player.x << "," << player.y << ")" << std::endl;
+        printf("Player moved to: (%d,%d)\n", player.x, player.y);
+    } else {
+        printf("Cannot move: tile is not walkable\n");
     }
     
     grid.playerX = player.x;
     grid.playerY = player.y;
     
-    if(grid.boxesRemaining == 0)
+    // Only trigger win once when boxesRemaining reaches 0
+    if (grid.boxesRemaining == 0 && !win) {
         win = true;
+        printf("🎉 LEVEL COMPLETE! 🎉\n");
+    }
 }
 #include "level.h"
 #include <stdio.h>
@@ -746,24 +751,24 @@ int main() {
         return -1;
     }
 
-    printf("Window created successfully\n");  // DEBUG
+    printf("Window created successfully\n");
     
     // Set callbacks
     glfwSetMouseButtonCallback(window, MouseButtonCallback);
     glfwSetKeyCallback(window, KeyCallback);
 
-    printf("Callbacks set\n");  // DEBUG
+    printf("Callbacks set\n");
 
     // Initialize text rendering
     if (!Text_Init("assets/arial.ttf")) {
         fprintf(stderr, "Warning: Text rendering not available\n");
     } else {
-        printf("Text rendering initialized\n");  // DEBUG
+        printf("Text rendering initialized\n");
     }
 
     // Initialize shader
     shader = shader_create("shaders/shader.vert", "shaders/shader.frag");
-    printf("Shader created, ID: %u\n", shader.id);  // DEBUG
+    printf("Shader created, ID: %u\n", shader.id);
 
     // Load levels
     if (!loadAllLevels("assets/levels")) {
@@ -771,26 +776,28 @@ int main() {
         glfwTerminate();
         return -1;
     }
-    printf("Levels loaded: %d\n", LEVEL_COUNT);  // DEBUG
+    printf("Levels loaded: %d\n", LEVEL_COUNT);
 
     // Initialize menu system
-    Menu_Init(&g_Menu);
+    Menu_Init(&g_Menu, 800, 600);
     g_Menu.currentState = MENU_STATE_MAIN;
-    printf("Menu initialized, state: %d\n", g_Menu.currentState);  // DEBUG
+    printf("Menu initialized, state: %d\n", g_Menu.currentState);
     
     // Initialize 2D graphics for menu
     Graphics_Init2D(width, height);
-    printf("2D graphics initialized\n");  // DEBUG
+    printf("2D graphics initialized\n");
 
     // Initialize game
     InitGame();
-    printf("Game initialized\n");  // DEBUG
+    printf("Game initialized\n");
 
     // Main loop
     int frameCount = 0;
     while (!glfwWindowShouldClose(window)) {
-        frameCount++;
-        
+//        frameCount++;
+	    int actualWidth, actualHeight;
+	    glfwGetWindowSize(window, &actualWidth, &actualHeight);
+		
         // Get mouse position for menu
         double mouseX, mouseY;
         glfwGetCursorPos(window, &mouseX, &mouseY);
@@ -799,20 +806,38 @@ int main() {
         if (g_Menu.currentState != MENU_STATE_PLAYING) {
             Menu_ProcessInput(&g_Menu, window, mouseX, mouseY);
         } else {
+            // Store old player position to detect movement
+            static int oldPlayerX = -1;
+            static int oldPlayerY = -1;
+            
             // Process game input
             processInput(window, grid, player, gameWon);
+            
+            // Check if player moved
+            if (oldPlayerX != player.x || oldPlayerY != player.y) {
+                printf("Player moved from (%d,%d) to (%d,%d) - updating mesh\n", 
+                       oldPlayerX, oldPlayerY, player.x, player.y);
+                updateMesh(meshBuffers, grid);
+                oldPlayerX = player.x;
+                oldPlayerY = player.y;
+            }
             
             // Check for level switching
             int levelSwitch = checkLevelSwitch(window, LEVEL_COUNT);
             if (levelSwitch >= 0 && levelSwitch < LEVEL_COUNT) {
+                printf("Switching to level %d\n", levelSwitch + 1);
                 currentLevel = levelSwitch;
                 loadLevel(LEVELS[currentLevel], grid, player);
                 updateMesh(meshBuffers, grid);
-                gameWon = false;
+                gameWon = false;  // Reset win flag
+                oldPlayerX = player.x;
+                oldPlayerY = player.y;
+                printf("Level loaded. Boxes to place: %d\n", grid.boxesRemaining);
             }
             
             // Check for ESC to return to menu
             if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
+                printf("ESC pressed - returning to menu\n");
                 g_Menu.currentState = MENU_STATE_MAIN;
             }
         }
@@ -822,39 +847,33 @@ int main() {
         glClear(GL_COLOR_BUFFER_BIT);
 
         // Draw a test rectangle to verify rendering works
-        glColor3f(1.0f, 0.0f, 0.0f);
-        glBegin(GL_QUADS);
-        glVertex2f(50, 50);
-        glVertex2f(100, 50);
-        glVertex2f(100, 100);
-        glVertex2f(50, 100);
-        glEnd();
+        // glColor3f(1.0f, 0.0f, 0.0f);
+        // glBegin(GL_QUADS);
+        // glVertex2f(50, 50);
+        // glVertex2f(100, 50);
+        // glVertex2f(100, 100);
+        // glVertex2f(50, 100);
+        // glEnd();
 
         if (g_Menu.currentState == MENU_STATE_PLAYING) {
             // Render game
-            if (frameCount % 60 == 0) {
-                printf("Frame %d: Rendering game, boxes: %d\n", frameCount, grid.boxesRemaining);
-            }
-            
             shader_use(shader);
             renderMesh(meshBuffers);
             
             // Render game HUD
-            Graphics_Init2D(width, height); // Switch to 2D for text
-            char levelText[50];
-            sprintf(levelText, "Level: %d  Boxes: %d", currentLevel + 1, grid.boxesRemaining);
-            Text_Render(levelText, 10, height - 30, 0.4f, (float[]){1.0f, 1.0f, 1.0f});
+            Graphics_Init2D(width, height);
+            char levelText[100];
+            sprintf(levelText, "Level: %d  Boxes: %d  Player: (%d,%d)", 
+                    currentLevel + 1, grid.boxesRemaining, player.x, player.y);
+//            Text_Render(levelText, 10, height - 30, 0.4f, (float[]){1.0f, 1.0f, 1.0f});
+            Text_Render(levelText, 10, 570, 0.4f, (float[]){1.0f, 1.0f, 1.0f});
             
             if (gameWon) {
                 Text_Render("LEVEL COMPLETE!", width/2 - 100, height/2, 1.0f, (float[]){0.0f, 1.0f, 0.0f});
             }
         } else {
             // Render menu
-            if (frameCount % 60 == 0) {
-                printf("Frame %d: Rendering menu, state: %d\n", frameCount, g_Menu.currentState);
-            }
-            
-            Graphics_Init2D(width, height);
+            Graphics_Init2D(actualWidth, actualHeight);
             Menu_Render(&g_Menu);
         }
 
@@ -910,7 +929,7 @@ static void MouseButtonCallback(GLFWwindow* window, int button, int action, int 
     if (button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS) {
         double x, y;
         glfwGetCursorPos(window, &x, &y);
-        printf("Mouse clicked at (%.1f, %.1f)\n", x, y);  // DEBUG
+        printf("Mouse clicked at (%.1f, %.1f)\n", x, y);
         Menu_HandleClick(&g_Menu, x, y, window);
     }
 }
@@ -918,13 +937,13 @@ static void MouseButtonCallback(GLFWwindow* window, int button, int action, int 
 static void KeyCallback(GLFWwindow* window, int key, int scancode, int action, int mods) {
     if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS) {
         if (g_Menu.currentState == MENU_STATE_PLAYING) {
-            printf("ESC pressed: Returning to main menu\n");  // DEBUG
+            printf("ESC pressed: Returning to main menu\n");
             g_Menu.currentState = MENU_STATE_MAIN;
         } else if (g_Menu.currentState == MENU_STATE_MAIN) {
-            printf("ESC pressed on main menu - exiting?\n");  // DEBUG
-            // Do nothing or show exit dialog
+            printf("ESC pressed on main menu\n");
+            // Could add exit confirmation here
         } else {
-            printf("ESC pressed: Returning to main menu from state %d\n", g_Menu.currentState);  // DEBUG
+            printf("ESC pressed: Returning to main menu from state %d\n", g_Menu.currentState);
             g_Menu.currentState = MENU_STATE_MAIN;
         }
     }
@@ -959,17 +978,28 @@ static void Menu_ExitGame(void);
 static void Menu_SelectLevel(void);
 static void Menu_BackToMain(void);
 
-void Menu_Init(MenuSystem* menu)
+void Menu_Init(MenuSystem* menu, int windowWidth, int windowHeight)
 {
+    menu->windowWidth = windowWidth;
+    menu->windowHeight = windowHeight;    
     menu->currentState = MENU_STATE_MAIN;
     menu->previousState = MENU_STATE_MAIN;
     menu->selectedLevel = 0;
     menu->showMenu = 1;
-    
+
+    float centerX = windowWidth / 2.0f;
+    float buttonWidth = 200.0f;
+    float buttonHeight = 60.0f;
+    float startY = windowHeight * 0.7f;  // 70% from bottom
+    float spacing = 80.0f;
+
     // Initialize Main Menu buttons
     // Play button
     menu->mainMenuButtons[0] = (Button){
-        .x = 300, .y = 500, .w = 200, .h = 60,
+        .x = centerX - buttonWidth/2,
+        .y = startY,
+        .w = buttonWidth,
+        .h = buttonHeight,
         .label = "PLAY",
         .hovered = 0,
         .normalColor = {0.2f, 0.2f, 0.2f},
@@ -981,7 +1011,10 @@ void Menu_Init(MenuSystem* menu)
     
     // Level Select button
     menu->mainMenuButtons[1] = (Button){
-        .x = 300, .y = 400, .w = 200, .h = 60,
+        .x = centerX - buttonWidth/2,
+        .y = startY - spacing,
+        .w = buttonWidth,
+        .h = buttonHeight,
         .label = "LEVEL SELECT",
         .hovered = 0,
         .normalColor = {0.2f, 0.2f, 0.2f},
@@ -993,7 +1026,10 @@ void Menu_Init(MenuSystem* menu)
     
     // Help button
     menu->mainMenuButtons[2] = (Button){
-        .x = 300, .y = 300, .w = 200, .h = 60,
+        .x = centerX - buttonWidth/2,
+        .y = startY - spacing * 2,
+        .w = buttonWidth,
+        .h = buttonHeight,
         .label = "HELP",
         .hovered = 0,
         .normalColor = {0.2f, 0.2f, 0.2f},
@@ -1005,7 +1041,10 @@ void Menu_Init(MenuSystem* menu)
     
     // Exit button
     menu->mainMenuButtons[3] = (Button){
-        .x = 300, .y = 200, .w = 200, .h = 60,
+        .x = centerX - buttonWidth/2,
+        .y = startY - spacing * 3,
+        .w = buttonWidth,
+        .h = buttonHeight,
         .label = "EXIT",
         .hovered = 0,
         .normalColor = {0.2f, 0.2f, 0.2f},
@@ -1017,16 +1056,22 @@ void Menu_Init(MenuSystem* menu)
     
     // Initialize Level Select buttons
     char levelLabel[20];
+    float levelStartX = windowWidth * 0.2f;
+    float levelStartY = windowHeight * 0.7f;
+    float levelSpacingX = buttonWidth + 20;
+    float levelSpacingY = buttonHeight + 20;
+    
     for (int i = 0; i < 10; i++) {
         sprintf(levelLabel, "LEVEL %d", i + 1);
         int row = i / 4;
         int col = i % 4;
         
         menu->levelSelectButtons[i] = (Button){
-            .x = 150.0f + col * 140.0f,  // Add .0f
-			.y = 500.0f - row * 80.0f,   // Add .0f
-			.w = 120.0f, .h = 60.0f,
-            .label = strdup(levelLabel),  // Note: Need to free later
+            .x = levelStartX + col * levelSpacingX,
+            .y = levelStartY - row * levelSpacingY,
+            .w = buttonWidth,
+            .h = buttonHeight,
+            .label = strdup(levelLabel),
             .hovered = 0,
             .normalColor = {0.2f, 0.2f, 0.2f},
             .hoverColor = {0.2f, 0.6f, 0.2f},
@@ -1034,23 +1079,28 @@ void Menu_Init(MenuSystem* menu)
             .textHoverColor = {1.0f, 1.0f, 1.0f},
             .onClick = Menu_SelectLevel
         };
-        menu->levelSelectButtons[i].onClick = Menu_SelectLevel;
     }
     
-    // Settings buttons
+    // Settings buttons (use relative positioning)
     menu->settingsButtons[0] = (Button){
-        .x = 300, .y = 500, .w = 200, .h = 60,
+        .x = centerX - buttonWidth/2,
+        .y = startY,
+        .w = buttonWidth,
+        .h = buttonHeight,
         .label = "SOUND: ON",
         .hovered = 0,
         .normalColor = {0.2f, 0.2f, 0.2f},
         .hoverColor = {0.2f, 0.4f, 0.8f},
         .textNormalColor = {0.8f, 0.8f, 0.8f},
         .textHoverColor = {1.0f, 1.0f, 1.0f},
-        .onClick = NULL  // Will implement later
+        .onClick = NULL
     };
     
     menu->settingsButtons[1] = (Button){
-        .x = 300, .y = 400, .w = 200, .h = 60,
+        .x = centerX - buttonWidth/2,
+        .y = startY - spacing,
+        .w = buttonWidth,
+        .h = buttonHeight,
         .label = "DIFFICULTY: NORMAL",
         .hovered = 0,
         .normalColor = {0.2f, 0.2f, 0.2f},
@@ -1061,7 +1111,10 @@ void Menu_Init(MenuSystem* menu)
     };
     
     menu->settingsButtons[2] = (Button){
-        .x = 300, .y = 300, .w = 200, .h = 60,
+        .x = centerX - buttonWidth/2,
+        .y = startY - spacing * 2,
+        .w = buttonWidth,
+        .h = buttonHeight,
         .label = "BACK",
         .hovered = 0,
         .normalColor = {0.2f, 0.2f, 0.2f},
@@ -1074,37 +1127,39 @@ void Menu_Init(MenuSystem* menu)
 
 void Menu_Render(const MenuSystem* menu)
 {
-      printf("Rendering menu, state: %d\n", menu->currentState);  // DEBUG
-      switch (menu->currentState) {
+    float windowWidth = menu->windowWidth;
+    float windowHeight = menu->windowHeight;
+    
+    switch (menu->currentState) {
         case MENU_STATE_MAIN:
-            // Draw title
-            Text_Render("SOKOBAN", 300, 650, 1.5f, (float[]){1.0f, 1.0f, 0.0f});
+            // Draw title at top center
+            Text_Render("SOKOBAN", windowWidth/2 - 150, windowHeight * 0.85f, 1.5f, (float[]){1.0f, 1.0f, 0.0f});
             
             // Draw buttons
             for (int i = 0; i < 4; i++) {
                 Menu_DrawButton(&menu->mainMenuButtons[i]);
             }
             
-            // Draw version
+            // Draw version at bottom left
             Text_Render("v1.0", 20, 20, 0.4f, (float[]){0.5f, 0.5f, 0.5f});
             break;
             
         case MENU_STATE_LEVEL_SELECT:
             // Draw title
-            Text_Render("SELECT LEVEL", 280, 650, 1.2f, (float[]){1.0f, 1.0f, 0.0f});
+            Text_Render("SELECT LEVEL", windowWidth/2 - 120, windowHeight * 0.85f, 1.2f, (float[]){1.0f, 1.0f, 0.0f});
             
             // Draw level buttons
             for (int i = 0; i < 10; i++) {
                 Menu_DrawButton(&menu->levelSelectButtons[i]);
             }
             
-            // Draw back instruction
-            Text_Render("Click top-right to go back", 520, 750, 0.4f, (float[]){0.8f, 0.8f, 0.8f});
+            // Draw back instruction at top right
+            Text_Render("Click top-right to go back", windowWidth - 280, windowHeight - 50, 0.4f, (float[]){0.8f, 0.8f, 0.8f});
             break;
             
         case MENU_STATE_SETTINGS:
             // Draw title
-            Text_Render("SETTINGS", 320, 650, 1.2f, (float[]){1.0f, 1.0f, 0.0f});
+            Text_Render("SETTINGS", windowWidth/2 - 80, windowHeight * 0.85f, 1.2f, (float[]){1.0f, 1.0f, 0.0f});
             
             // Draw settings buttons
             for (int i = 0; i < 3; i++) {
@@ -1113,23 +1168,27 @@ void Menu_Render(const MenuSystem* menu)
             break;
             
         case MENU_STATE_HELP:
-            // Draw title
-            Text_Render("HOW TO PLAY", 280, 650, 1.2f, (float[]){1.0f, 1.0f, 0.0f});
-            
-            // Draw help text
-            Text_Render("WASD - Move player", 280, 550, 0.6f, (float[]){1.0f, 1.0f, 1.0f});
-            Text_Render("Push boxes onto green goals", 250, 450, 0.6f, (float[]){1.0f, 1.0f, 1.0f});
-            Text_Render("1-9 - Switch levels", 280, 350, 0.6f, (float[]){1.0f, 1.0f, 1.0f});
-            Text_Render("ESC - Return to menu", 280, 250, 0.6f, (float[]){1.0f, 1.0f, 1.0f});
-            
-            // Draw back instruction
-            Text_Render("Click anywhere to go back", 280, 150, 0.5f, (float[]){0.8f, 0.8f, 0.8f});
+            {
+                // Draw title
+                Text_Render("HOW TO PLAY", windowWidth/2 - 120, windowHeight * 0.85f, 1.2f, (float[]){1.0f, 1.0f, 0.0f});
+                
+                // Draw help text (centered)
+                float helpY = windowHeight * 0.7f;
+                float lineSpacing = 50.0f;
+                
+                Text_Render("WASD - Move player", windowWidth/2 - 120, helpY, 0.6f, (float[]){1.0f, 1.0f, 1.0f});
+                Text_Render("Push boxes onto green goals", windowWidth/2 - 150, helpY - lineSpacing, 0.6f, (float[]){1.0f, 1.0f, 1.0f});
+                Text_Render("1-9 - Switch levels", windowWidth/2 - 110, helpY - lineSpacing * 2, 0.6f, (float[]){1.0f, 1.0f, 1.0f});
+                Text_Render("ESC - Return to menu", windowWidth/2 - 110, helpY - lineSpacing * 3, 0.6f, (float[]){1.0f, 1.0f, 1.0f});
+                
+                // Draw back instruction
+                Text_Render("Click anywhere to go back", windowWidth/2 - 120, helpY - lineSpacing * 4, 0.5f, (float[]){0.8f, 0.8f, 0.8f});
+            }
             break;
             
         default:
             break;
     }
-
 }
 
 static void Menu_StartGame(void) {
@@ -1192,38 +1251,42 @@ static void Menu_BackToMain(void) {
     printf("Returning to main menu\n");
     g_Menu.currentState = MENU_STATE_MAIN;
 }
-
-
 void Menu_ProcessInput(MenuSystem* menu, GLFWwindow* window, double mouseX, double mouseY)
 {
-    // Flip Y coordinate
-    int height;
-    glfwGetWindowSize(window, NULL, &height);
-    mouseY = height - mouseY;
+    // Get current window size
+    int width, height;
+    glfwGetWindowSize(window, &width, &height);
     
-    // Update button hover states based on current menu state
+    // Convert to virtual coordinates
+    int virtualX, virtualY;
+    Graphics_ScreenToVirtual((int)mouseX, (int)mouseY, &virtualX, &virtualY);
+    
+    // Flip Y coordinate (GLFW origin top-left, our origin bottom-left)
+    virtualY = menu->windowHeight - virtualY;  // Use menu's stored virtual height
+
+    // Update button hover states using virtual coordinates
     switch (menu->currentState) {
         case MENU_STATE_MAIN:
             for (int i = 0; i < 4; i++) {
                 Button* btn = &menu->mainMenuButtons[i];
-                btn->hovered = (mouseX >= btn->x && mouseX <= btn->x + btn->w &&
-                               mouseY >= btn->y && mouseY <= btn->y + btn->h);
+                btn->hovered = (virtualX >= btn->x && virtualX <= btn->x + btn->w &&
+                               virtualY >= btn->y && virtualY <= btn->y + btn->h);
             }
             break;
             
         case MENU_STATE_LEVEL_SELECT:
             for (int i = 0; i < 10; i++) {
                 Button* btn = &menu->levelSelectButtons[i];
-                btn->hovered = (mouseX >= btn->x && mouseX <= btn->x + btn->w &&
-                               mouseY >= btn->y && mouseY <= btn->y + btn->h);
+                btn->hovered = (virtualX >= btn->x && virtualX <= btn->x + btn->w &&
+                                virtualY >= btn->y && virtualY <= btn->y + btn->h);
             }
             break;
             
         case MENU_STATE_SETTINGS:
             for (int i = 0; i < 3; i++) {
                 Button* btn = &menu->settingsButtons[i];
-                btn->hovered = (mouseX >= btn->x && mouseX <= btn->x + btn->w &&
-                               mouseY >= btn->y && mouseY <= btn->y + btn->h);
+                btn->hovered = (virtualX >= btn->x && virtualX <= btn->x + btn->w &&
+                               virtualY >= btn->y && virtualY <= btn->y + btn->h);
             }
             break;
             
@@ -1232,13 +1295,17 @@ void Menu_ProcessInput(MenuSystem* menu, GLFWwindow* window, double mouseX, doub
     }
 }
 
-
 void Menu_HandleClick(MenuSystem* menu, double mouseX, double mouseY, GLFWwindow* window)
 {
+    // Convert to virtual coordinates
+    int width, height;
+    glfwGetWindowSize(window, &width, &height);
+    
+    int virtualX, virtualY;
+    Graphics_ScreenToVirtual((int)mouseX, (int)mouseY, &virtualX, &virtualY);
+    
     // Flip Y coordinate
-    int height;
-    glfwGetWindowSize(window, NULL, &height);
-    mouseY = height - mouseY;
+    virtualY = menu->windowHeight - virtualY;
     
     switch (menu->currentState) {
         case MENU_STATE_MAIN:
@@ -1254,7 +1321,6 @@ void Menu_HandleClick(MenuSystem* menu, double mouseX, double mouseY, GLFWwindow
                 if (menu->levelSelectButtons[i].hovered) {
                     menu->selectedLevel = i;
                     menu->currentState = MENU_STATE_PLAYING;
-                    // Load the selected level
                     if (i < LEVEL_COUNT) {
                         loadLevel(LEVELS[i], grid, player);
                         setupMesh(meshBuffers, grid);
@@ -1263,8 +1329,8 @@ void Menu_HandleClick(MenuSystem* menu, double mouseX, double mouseY, GLFWwindow
                     }
                 }
             }
-            // Also check for top-right corner to go back
-            if (mouseX > 700 && mouseY > 700) {
+            // Check for top-right corner (using virtual coordinates)
+            if (virtualX > menu->windowWidth * 0.9 && virtualY > menu->windowHeight * 0.9) {
                 menu->currentState = MENU_STATE_MAIN;
             }
             break;
@@ -1390,39 +1456,66 @@ void Menu_Cleanup(void)
 #include <glad/glad.h>
 #include "mesh.h"
 #include <iostream>
+#include <cstdio>  // For printf
 
 void generateVertices(const Grid& grid, std::vector<float>& vertices) {
     vertices.clear();
+    
+    if (grid.width == 0 || grid.height == 0 || grid.tiles == NULL) {
+        printf("Warning: Cannot generate vertices - grid is empty\n");
+        return;
+    }
     
     float tileSize = 2.0f / grid.width; // Use the width for simplicity (square grid)
     
     for (int y = 0; y < grid.height; ++y) {
         for (int x = 0; x < grid.width; ++x) {
-            Tile tile = grid.tiles[y * grid.width + x];
-
-			if (x == grid.playerX && y == grid.playerY) {
-                tile.r = 1.0f;
-                tile.g = 0.0f;
-                tile.b = 0.0f;
+            // Get the tile from the grid (use const reference to avoid copy)
+            const Tile& tile = grid.tiles[y * grid.width + x];
+            
+            // Start with the tile's actual color
+            float r = tile.r;
+            float g = tile.g;
+            float b = tile.b;
+            
+            // Override color for player position
+            if (x == grid.playerX && y == grid.playerY) {
+                r = 1.0f;  // Red for player
+                g = 0.0f;
+                b = 0.0f;
             }
-
-			
+            
             float left = -1.0f + x * tileSize;
             float right = left + tileSize;
             float bottom = -1.0f + y * tileSize;
             float top = bottom + tileSize;
             
             // Push the vertices for the current tile
-            vertices.push_back(left);  vertices.push_back(bottom);  vertices.push_back(tile.r); vertices.push_back(tile.g); vertices.push_back(tile.b); // Bottom Left
-            vertices.push_back(right); vertices.push_back(bottom);  vertices.push_back(tile.r); vertices.push_back(tile.g); vertices.push_back(tile.b); // Bottom Right
-            vertices.push_back(right); vertices.push_back(top);     vertices.push_back(tile.r); vertices.push_back(tile.g); vertices.push_back(tile.b); // Top Right
-            vertices.push_back(left);  vertices.push_back(top);     vertices.push_back(tile.r); vertices.push_back(tile.g); vertices.push_back(tile.b); // Top Left
+            // Bottom Left
+            vertices.push_back(left);  vertices.push_back(bottom);  
+            vertices.push_back(r); vertices.push_back(g); vertices.push_back(b);
+            
+            // Bottom Right
+            vertices.push_back(right); vertices.push_back(bottom);  
+            vertices.push_back(r); vertices.push_back(g); vertices.push_back(b);
+            
+            // Top Right
+            vertices.push_back(right); vertices.push_back(top);     
+            vertices.push_back(r); vertices.push_back(g); vertices.push_back(b);
+            
+            // Top Left
+            vertices.push_back(left);  vertices.push_back(top);     
+            vertices.push_back(r); vertices.push_back(g); vertices.push_back(b);
         }
     }
 }
 
 void generateIndices(const Grid& grid, std::vector<unsigned int>& indices) {
     indices.clear();
+    
+    if (grid.width == 0 || grid.height == 0) {
+        return;
+    }
     
     // Generate indices for each tile
     for (int i = 0; i < grid.width * grid.height; ++i) {
@@ -1471,12 +1564,32 @@ void setupMesh(OpenGLBuffers& buffers, const Grid& grid) {
 
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindVertexArray(0);
+    
+    printf("Mesh setup complete with %zu vertices, %d indices\n", vertices.size(), buffers.count);
 }
 
 void updateMesh(OpenGLBuffers& buffers, const Grid& grid) {
+    if (grid.width == 0 || grid.height == 0 || grid.tiles == NULL) {
+        printf("Warning: Cannot update mesh - grid is empty\n");
+        return;
+    }
+    
     std::vector<float> vertices;
     generateVertices(grid, vertices);
-
+    
+    if (vertices.empty()) {
+        printf("Warning: No vertices generated for mesh\n");
+        return;
+    }
+    
+    // Debug: Print player position to confirm updates
+    static int updateCount = 0;
+    updateCount++;
+    if (updateCount % 10 == 0) {
+        printf("Updating mesh #%d: player at (%d,%d), %zu vertices\n", 
+               updateCount, grid.playerX, grid.playerY, vertices.size());
+    }
+    
     glBindBuffer(GL_ARRAY_BUFFER, buffers.VBO);
     glBufferSubData(GL_ARRAY_BUFFER, 0, vertices.size() * sizeof(float), vertices.data());
     glBindBuffer(GL_ARRAY_BUFFER, 0);
@@ -1778,7 +1891,7 @@ void Text_Render(const char* text, float x, float y, float scale, const float co
 	  return;
     }
     
-    printf("Rendering text: '%s' at (%.1f, %.1f)\n", text, x, y);
+//    printf("Rendering text: '%s' at (%.1f, %.1f)\n", text, x, y);
 
     glUseProgram(textShader);
     glUniform3f(glGetUniformLocation(textShader, "textColor"), color[0], color[1], color[2]);
@@ -1868,7 +1981,12 @@ void checkCompileErrors(unsigned int shader, int type) {
 
 static void framebuffer_cb(GLFWwindow* window, int w, int h)
 {
-  glViewport(0, 0, w, h);  
+  glViewport(0, 0, w, h);
+  glMatrixMode(GL_PROJECTION);
+  glLoadIdentity();
+  glOrtho(0, w, 0, h, -1, 1);
+  glMatrixMode(GL_MODELVIEW);
+  glLoadIdentity();
 }
 
 
@@ -1877,7 +1995,7 @@ GLFWwindow* window_create(int w, int h, const char* title)
   glfwInit();
   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
   glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
-  glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+  glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_COMPAT_PROFILE);
   #ifdef __APPLE__
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
   #endif
@@ -1931,15 +2049,17 @@ extern int LEVEL_COUNT;
 // Initialize 2D orthographic projection 
 void Graphics_Init2D(int width, int height);
 
-// Draw a rectangle
+// Draw a rectangle (uses virtual coordinates)
 void Graphics_DrawRect(float x, float y, float w, float h, float r, float g, float b);
 
-// Draw a rectangle outline
+// Draw a rectangle outline (uses virtual coordinates)
 void Graphics_DrawRectOutline(float x, float y, float w, float h, float r, float g, float b);
 
-// Draw text (wrapper)
+// Draw text (wrapper) (uses virtual coordinates)
 void Graphics_DrawText(const char* text, float x, float y, float scale, float r, float g, float b);
 
+// Convert screen coordinates to virtual coordinates
+void Graphics_ScreenToVirtual(int screenX, int screenY, int* virtualX, int* virtualY);
 
 #endif
 #pragma once
@@ -1983,7 +2103,7 @@ void cleanupLevels(void);
 #include "types.h"
 #include <GLFW/glfw3.h>
 
-void Menu_Init(MenuSystem* menu);
+void Menu_Init(MenuSystem* menu, int windowWidth, int windowHeight);
 
 void Menu_Render(const MenuSystem* menu);
 
@@ -2077,6 +2197,8 @@ struct MenuSystem {
   Button settingsButtons[3];
   int selectedLevel;
   int showMenu;
+  int windowWidth;
+  int windowHeight;
 };
 
 enum TileType {

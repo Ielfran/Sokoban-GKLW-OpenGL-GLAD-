@@ -28,17 +28,28 @@ static void Menu_ExitGame(void);
 static void Menu_SelectLevel(void);
 static void Menu_BackToMain(void);
 
-void Menu_Init(MenuSystem* menu)
+void Menu_Init(MenuSystem* menu, int windowWidth, int windowHeight)
 {
+    menu->windowWidth = windowWidth;
+    menu->windowHeight = windowHeight;    
     menu->currentState = MENU_STATE_MAIN;
     menu->previousState = MENU_STATE_MAIN;
     menu->selectedLevel = 0;
     menu->showMenu = 1;
-    
+
+    float centerX = windowWidth / 2.0f;
+    float buttonWidth = 200.0f;
+    float buttonHeight = 60.0f;
+    float startY = windowHeight * 0.7f;  // 70% from bottom
+    float spacing = 80.0f;
+
     // Initialize Main Menu buttons
     // Play button
     menu->mainMenuButtons[0] = (Button){
-        .x = 300, .y = 500, .w = 200, .h = 60,
+        .x = centerX - buttonWidth/2,
+        .y = startY,
+        .w = buttonWidth,
+        .h = buttonHeight,
         .label = "PLAY",
         .hovered = 0,
         .normalColor = {0.2f, 0.2f, 0.2f},
@@ -50,7 +61,10 @@ void Menu_Init(MenuSystem* menu)
     
     // Level Select button
     menu->mainMenuButtons[1] = (Button){
-        .x = 300, .y = 400, .w = 200, .h = 60,
+        .x = centerX - buttonWidth/2,
+        .y = startY - spacing,
+        .w = buttonWidth,
+        .h = buttonHeight,
         .label = "LEVEL SELECT",
         .hovered = 0,
         .normalColor = {0.2f, 0.2f, 0.2f},
@@ -62,7 +76,10 @@ void Menu_Init(MenuSystem* menu)
     
     // Help button
     menu->mainMenuButtons[2] = (Button){
-        .x = 300, .y = 300, .w = 200, .h = 60,
+        .x = centerX - buttonWidth/2,
+        .y = startY - spacing * 2,
+        .w = buttonWidth,
+        .h = buttonHeight,
         .label = "HELP",
         .hovered = 0,
         .normalColor = {0.2f, 0.2f, 0.2f},
@@ -74,7 +91,10 @@ void Menu_Init(MenuSystem* menu)
     
     // Exit button
     menu->mainMenuButtons[3] = (Button){
-        .x = 300, .y = 200, .w = 200, .h = 60,
+        .x = centerX - buttonWidth/2,
+        .y = startY - spacing * 3,
+        .w = buttonWidth,
+        .h = buttonHeight,
         .label = "EXIT",
         .hovered = 0,
         .normalColor = {0.2f, 0.2f, 0.2f},
@@ -86,16 +106,22 @@ void Menu_Init(MenuSystem* menu)
     
     // Initialize Level Select buttons
     char levelLabel[20];
+    float levelStartX = windowWidth * 0.2f;
+    float levelStartY = windowHeight * 0.7f;
+    float levelSpacingX = buttonWidth + 20;
+    float levelSpacingY = buttonHeight + 20;
+    
     for (int i = 0; i < 10; i++) {
         sprintf(levelLabel, "LEVEL %d", i + 1);
         int row = i / 4;
         int col = i % 4;
         
         menu->levelSelectButtons[i] = (Button){
-            .x = 150.0f + col * 140.0f,  // Add .0f
-			.y = 500.0f - row * 80.0f,   // Add .0f
-			.w = 120.0f, .h = 60.0f,
-            .label = strdup(levelLabel),  // Note: Need to free later
+            .x = levelStartX + col * levelSpacingX,
+            .y = levelStartY - row * levelSpacingY,
+            .w = buttonWidth,
+            .h = buttonHeight,
+            .label = strdup(levelLabel),
             .hovered = 0,
             .normalColor = {0.2f, 0.2f, 0.2f},
             .hoverColor = {0.2f, 0.6f, 0.2f},
@@ -103,23 +129,28 @@ void Menu_Init(MenuSystem* menu)
             .textHoverColor = {1.0f, 1.0f, 1.0f},
             .onClick = Menu_SelectLevel
         };
-        menu->levelSelectButtons[i].onClick = Menu_SelectLevel;
     }
     
-    // Settings buttons
+    // Settings buttons (use relative positioning)
     menu->settingsButtons[0] = (Button){
-        .x = 300, .y = 500, .w = 200, .h = 60,
+        .x = centerX - buttonWidth/2,
+        .y = startY,
+        .w = buttonWidth,
+        .h = buttonHeight,
         .label = "SOUND: ON",
         .hovered = 0,
         .normalColor = {0.2f, 0.2f, 0.2f},
         .hoverColor = {0.2f, 0.4f, 0.8f},
         .textNormalColor = {0.8f, 0.8f, 0.8f},
         .textHoverColor = {1.0f, 1.0f, 1.0f},
-        .onClick = NULL  // Will implement later
+        .onClick = NULL
     };
     
     menu->settingsButtons[1] = (Button){
-        .x = 300, .y = 400, .w = 200, .h = 60,
+        .x = centerX - buttonWidth/2,
+        .y = startY - spacing,
+        .w = buttonWidth,
+        .h = buttonHeight,
         .label = "DIFFICULTY: NORMAL",
         .hovered = 0,
         .normalColor = {0.2f, 0.2f, 0.2f},
@@ -130,7 +161,10 @@ void Menu_Init(MenuSystem* menu)
     };
     
     menu->settingsButtons[2] = (Button){
-        .x = 300, .y = 300, .w = 200, .h = 60,
+        .x = centerX - buttonWidth/2,
+        .y = startY - spacing * 2,
+        .w = buttonWidth,
+        .h = buttonHeight,
         .label = "BACK",
         .hovered = 0,
         .normalColor = {0.2f, 0.2f, 0.2f},
@@ -143,37 +177,39 @@ void Menu_Init(MenuSystem* menu)
 
 void Menu_Render(const MenuSystem* menu)
 {
-//      printf("Rendering menu, sxtate: %d\n", menu->currentState);  // DEBUG
-      switch (menu->currentState) {
+    float windowWidth = menu->windowWidth;
+    float windowHeight = menu->windowHeight;
+    
+    switch (menu->currentState) {
         case MENU_STATE_MAIN:
-            // Draw title
-            Text_Render("SOKOBAN", 300, 650, 1.5f, (float[]){1.0f, 1.0f, 0.0f});
+            // Draw title at top center
+            Text_Render("SOKOBAN", windowWidth/2 - 150, windowHeight * 0.85f, 1.5f, (float[]){1.0f, 1.0f, 0.0f});
             
             // Draw buttons
             for (int i = 0; i < 4; i++) {
                 Menu_DrawButton(&menu->mainMenuButtons[i]);
             }
             
-            // Draw version
+            // Draw version at bottom left
             Text_Render("v1.0", 20, 20, 0.4f, (float[]){0.5f, 0.5f, 0.5f});
             break;
             
         case MENU_STATE_LEVEL_SELECT:
             // Draw title
-            Text_Render("SELECT LEVEL", 280, 650, 1.2f, (float[]){1.0f, 1.0f, 0.0f});
+            Text_Render("SELECT LEVEL", windowWidth/2 - 120, windowHeight * 0.85f, 1.2f, (float[]){1.0f, 1.0f, 0.0f});
             
             // Draw level buttons
             for (int i = 0; i < 10; i++) {
                 Menu_DrawButton(&menu->levelSelectButtons[i]);
             }
             
-            // Draw back instruction
-            Text_Render("Click top-right to go back", 520, 750, 0.4f, (float[]){0.8f, 0.8f, 0.8f});
+            // Draw back instruction at top right
+            Text_Render("Click top-right to go back", windowWidth - 280, windowHeight - 50, 0.4f, (float[]){0.8f, 0.8f, 0.8f});
             break;
             
         case MENU_STATE_SETTINGS:
             // Draw title
-            Text_Render("SETTINGS", 320, 650, 1.2f, (float[]){1.0f, 1.0f, 0.0f});
+            Text_Render("SETTINGS", windowWidth/2 - 80, windowHeight * 0.85f, 1.2f, (float[]){1.0f, 1.0f, 0.0f});
             
             // Draw settings buttons
             for (int i = 0; i < 3; i++) {
@@ -182,23 +218,27 @@ void Menu_Render(const MenuSystem* menu)
             break;
             
         case MENU_STATE_HELP:
-            // Draw title
-            Text_Render("HOW TO PLAY", 280, 650, 1.2f, (float[]){1.0f, 1.0f, 0.0f});
-            
-            // Draw help text
-            Text_Render("WASD - Move player", 280, 550, 0.6f, (float[]){1.0f, 1.0f, 1.0f});
-            Text_Render("Push boxes onto green goals", 250, 450, 0.6f, (float[]){1.0f, 1.0f, 1.0f});
-            Text_Render("1-9 - Switch levels", 280, 350, 0.6f, (float[]){1.0f, 1.0f, 1.0f});
-            Text_Render("ESC - Return to menu", 280, 250, 0.6f, (float[]){1.0f, 1.0f, 1.0f});
-            
-            // Draw back instruction
-            Text_Render("Click anywhere to go back", 280, 150, 0.5f, (float[]){0.8f, 0.8f, 0.8f});
+            {
+                // Draw title
+                Text_Render("HOW TO PLAY", windowWidth/2 - 120, windowHeight * 0.85f, 1.2f, (float[]){1.0f, 1.0f, 0.0f});
+                
+                // Draw help text (centered)
+                float helpY = windowHeight * 0.7f;
+                float lineSpacing = 50.0f;
+                
+                Text_Render("WASD - Move player", windowWidth/2 - 120, helpY, 0.6f, (float[]){1.0f, 1.0f, 1.0f});
+                Text_Render("Push boxes onto green goals", windowWidth/2 - 150, helpY - lineSpacing, 0.6f, (float[]){1.0f, 1.0f, 1.0f});
+                Text_Render("1-9 - Switch levels", windowWidth/2 - 110, helpY - lineSpacing * 2, 0.6f, (float[]){1.0f, 1.0f, 1.0f});
+                Text_Render("ESC - Return to menu", windowWidth/2 - 110, helpY - lineSpacing * 3, 0.6f, (float[]){1.0f, 1.0f, 1.0f});
+                
+                // Draw back instruction
+                Text_Render("Click anywhere to go back", windowWidth/2 - 120, helpY - lineSpacing * 4, 0.5f, (float[]){0.8f, 0.8f, 0.8f});
+            }
             break;
             
         default:
             break;
     }
-
 }
 
 static void Menu_StartGame(void) {
@@ -261,38 +301,42 @@ static void Menu_BackToMain(void) {
     printf("Returning to main menu\n");
     g_Menu.currentState = MENU_STATE_MAIN;
 }
-
-
 void Menu_ProcessInput(MenuSystem* menu, GLFWwindow* window, double mouseX, double mouseY)
 {
-    // Flip Y coordinate
-    int height;
-    glfwGetWindowSize(window, NULL, &height);
-    mouseY = height - mouseY;
+    // Get current window size
+    int width, height;
+    glfwGetWindowSize(window, &width, &height);
     
-    // Update button hover states based on current menu state
+    // Convert to virtual coordinates
+    int virtualX, virtualY;
+    Graphics_ScreenToVirtual((int)mouseX, (int)mouseY, &virtualX, &virtualY);
+    
+    // Flip Y coordinate (GLFW origin top-left, our origin bottom-left)
+    virtualY = menu->windowHeight - virtualY;  // Use menu's stored virtual height
+
+    // Update button hover states using virtual coordinates
     switch (menu->currentState) {
         case MENU_STATE_MAIN:
             for (int i = 0; i < 4; i++) {
                 Button* btn = &menu->mainMenuButtons[i];
-                btn->hovered = (mouseX >= btn->x && mouseX <= btn->x + btn->w &&
-                               mouseY >= btn->y && mouseY <= btn->y + btn->h);
+                btn->hovered = (virtualX >= btn->x && virtualX <= btn->x + btn->w &&
+                               virtualY >= btn->y && virtualY <= btn->y + btn->h);
             }
             break;
             
         case MENU_STATE_LEVEL_SELECT:
             for (int i = 0; i < 10; i++) {
                 Button* btn = &menu->levelSelectButtons[i];
-                btn->hovered = (mouseX >= btn->x && mouseX <= btn->x + btn->w &&
-                               mouseY >= btn->y && mouseY <= btn->y + btn->h);
+                btn->hovered = (virtualX >= btn->x && virtualX <= btn->x + btn->w &&
+                                virtualY >= btn->y && virtualY <= btn->y + btn->h);
             }
             break;
             
         case MENU_STATE_SETTINGS:
             for (int i = 0; i < 3; i++) {
                 Button* btn = &menu->settingsButtons[i];
-                btn->hovered = (mouseX >= btn->x && mouseX <= btn->x + btn->w &&
-                               mouseY >= btn->y && mouseY <= btn->y + btn->h);
+                btn->hovered = (virtualX >= btn->x && virtualX <= btn->x + btn->w &&
+                               virtualY >= btn->y && virtualY <= btn->y + btn->h);
             }
             break;
             
@@ -301,13 +345,17 @@ void Menu_ProcessInput(MenuSystem* menu, GLFWwindow* window, double mouseX, doub
     }
 }
 
-
 void Menu_HandleClick(MenuSystem* menu, double mouseX, double mouseY, GLFWwindow* window)
 {
+    // Convert to virtual coordinates
+    int width, height;
+    glfwGetWindowSize(window, &width, &height);
+    
+    int virtualX, virtualY;
+    Graphics_ScreenToVirtual((int)mouseX, (int)mouseY, &virtualX, &virtualY);
+    
     // Flip Y coordinate
-    int height;
-    glfwGetWindowSize(window, NULL, &height);
-    mouseY = height - mouseY;
+    virtualY = menu->windowHeight - virtualY;
     
     switch (menu->currentState) {
         case MENU_STATE_MAIN:
@@ -323,7 +371,6 @@ void Menu_HandleClick(MenuSystem* menu, double mouseX, double mouseY, GLFWwindow
                 if (menu->levelSelectButtons[i].hovered) {
                     menu->selectedLevel = i;
                     menu->currentState = MENU_STATE_PLAYING;
-                    // Load the selected level
                     if (i < LEVEL_COUNT) {
                         loadLevel(LEVELS[i], grid, player);
                         setupMesh(meshBuffers, grid);
@@ -332,8 +379,8 @@ void Menu_HandleClick(MenuSystem* menu, double mouseX, double mouseY, GLFWwindow
                     }
                 }
             }
-            // Also check for top-right corner to go back
-            if (mouseX > 700 && mouseY > 700) {
+            // Check for top-right corner (using virtual coordinates)
+            if (virtualX > menu->windowWidth * 0.9 && virtualY > menu->windowHeight * 0.9) {
                 menu->currentState = MENU_STATE_MAIN;
             }
             break;

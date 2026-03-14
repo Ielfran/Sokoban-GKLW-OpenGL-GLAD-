@@ -6,7 +6,12 @@
 
 static void framebuffer_cb(GLFWwindow* window, int w, int h)
 {
-  glViewport(0, 0, w, h);  
+  glViewport(0, 0, w, h);
+  glMatrixMode(GL_PROJECTION);
+  glLoadIdentity();
+  glOrtho(0, w, 0, h, -1, 1);
+  glMatrixMode(GL_MODELVIEW);
+  glLoadIdentity();
 }
 
 

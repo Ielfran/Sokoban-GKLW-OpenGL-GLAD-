@@ -28,6 +28,8 @@ struct MenuSystem {
   Button settingsButtons[3];
   int selectedLevel;
   int showMenu;
+  int windowWidth;
+  int windowHeight;
 };
 
 enum TileType {

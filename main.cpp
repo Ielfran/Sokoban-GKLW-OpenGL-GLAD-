@@ -61,7 +61,7 @@ int main() {
     printf("Levels loaded: %d\n", LEVEL_COUNT);
 
     // Initialize menu system
-    Menu_Init(&g_Menu);
+    Menu_Init(&g_Menu, 800, 600);
     g_Menu.currentState = MENU_STATE_MAIN;
     printf("Menu initialized, state: %d\n", g_Menu.currentState);
     
@@ -76,8 +76,10 @@ int main() {
     // Main loop
     int frameCount = 0;
     while (!glfwWindowShouldClose(window)) {
-        frameCount++;
-        
+//        frameCount++;
+	    int actualWidth, actualHeight;
+	    glfwGetWindowSize(window, &actualWidth, &actualHeight);
+		
         // Get mouse position for menu
         double mouseX, mouseY;
         glfwGetCursorPos(window, &mouseX, &mouseY);
@@ -127,13 +129,13 @@ int main() {
         glClear(GL_COLOR_BUFFER_BIT);
 
         // Draw a test rectangle to verify rendering works
-        glColor3f(1.0f, 0.0f, 0.0f);
-        glBegin(GL_QUADS);
-        glVertex2f(50, 50);
-        glVertex2f(100, 50);
-        glVertex2f(100, 100);
-        glVertex2f(50, 100);
-        glEnd();
+        // glColor3f(1.0f, 0.0f, 0.0f);
+        // glBegin(GL_QUADS);
+        // glVertex2f(50, 50);
+        // glVertex2f(100, 50);
+        // glVertex2f(100, 100);
+        // glVertex2f(50, 100);
+        // glEnd();
 
         if (g_Menu.currentState == MENU_STATE_PLAYING) {
             // Render game
@@ -145,14 +147,15 @@ int main() {
             char levelText[100];
             sprintf(levelText, "Level: %d  Boxes: %d  Player: (%d,%d)", 
                     currentLevel + 1, grid.boxesRemaining, player.x, player.y);
-            Text_Render(levelText, 10, height - 30, 0.4f, (float[]){1.0f, 1.0f, 1.0f});
+//            Text_Render(levelText, 10, height - 30, 0.4f, (float[]){1.0f, 1.0f, 1.0f});
+            Text_Render(levelText, 10, 570, 0.4f, (float[]){1.0f, 1.0f, 1.0f});
             
             if (gameWon) {
                 Text_Render("LEVEL COMPLETE!", width/2 - 100, height/2, 1.0f, (float[]){0.0f, 1.0f, 0.0f});
             }
         } else {
             // Render menu
-            Graphics_Init2D(width, height);
+            Graphics_Init2D(actualWidth, actualHeight);
             Menu_Render(&g_Menu);
         }
 

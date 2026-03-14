@@ -4,7 +4,7 @@
 #include "types.h"
 #include <GLFW/glfw3.h>
 
-void Menu_Init(MenuSystem* menu);
+void Menu_Init(MenuSystem* menu, int windowWidth, int windowHeight);
 
 void Menu_Render(const MenuSystem* menu);
 
