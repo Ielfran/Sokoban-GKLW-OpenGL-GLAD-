@@ -5,20 +5,24 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-int loadLevel(const LevelData& level, Grid& grid, Player& player)  // Keep as references
+int loadLevel(const LevelData& level, Grid& grid, Player& player)
 {
     if (!level.data || level.width <= 0 || level.height <= 0) {
         return 0;
     }
 
-    grid.width = level.width;
+    // FREE old tiles before allocating new ones — this was the crash on second load
+    if (grid.tiles != NULL) {
+        free(grid.tiles);
+        grid.tiles = NULL;
+    }
+
+    grid.width  = level.width;
     grid.height = level.height;
-    grid.tiles = (Tile*)malloc(sizeof(Tile) * grid.width * grid.height);
+    grid.tiles  = (Tile*)malloc(sizeof(Tile) * grid.width * grid.height);
     if (!grid.tiles) return 0;
-    
+
     grid.boxesRemaining = 0;
-    
-    // Initialize player to invalid position
     player.x = -1;
     player.y = -1;
 
@@ -28,12 +32,8 @@ int loadLevel(const LevelData& level, Grid& grid, Player& player)  // Keep as re
             Tile* tile = &grid.tiles[y * grid.width + x];
 
             switch(c) {
-                case '@': 
-                    setTileColor(*tile, TILE_WALL);  // Pass by dereference
-                    break;
-                case 'G': 
-                    setTileColor(*tile, TILE_GOAL); 
-                    break;
+                case '@': setTileColor(*tile, TILE_WALL);    break;
+                case 'G': setTileColor(*tile, TILE_GOAL);    break;
                 case 'B':
                     setTileColor(*tile, TILE_BOX);
                     grid.boxesRemaining++;
@@ -46,22 +46,19 @@ int loadLevel(const LevelData& level, Grid& grid, Player& player)  // Keep as re
                     grid.playerY = y;
                     printf("Found player at (%d,%d)\n", x, y);
                     break;
-                case '#':
-                    setTileColor(*tile, TILE_SPECIAL);
-                    break;
-                default:
-                    setTileColor(*tile, TILE_EMPTY);
-                    break;
+                case '#': setTileColor(*tile, TILE_SPECIAL); break;
+                default:  setTileColor(*tile, TILE_EMPTY);   break;
             }
         }
     }
-    
-    // Verify player was found
+
     if (player.x == -1 || player.y == -1) {
         fprintf(stderr, "Warning: No player found in level!\n");
+        free(grid.tiles);
+        grid.tiles = NULL;
         return 0;
     }
-    
+
     printf("Level loaded. Boxes to place: %d\n", grid.boxesRemaining);
     return 1;
 }
