@@ -2,92 +2,91 @@
 #include "graphics.h"
 #include "text.h"
 
-static int virtualWidth = 800;
-static int virtualHeight = 600;
-static int actualWidth = 800;
-static int actualHeight = 600;
+// Virtual (logical) resolution — must match the resolution used in Menu_Init
+// and must be square to match the 800x800 window.
+static const int VIRTUAL_WIDTH  = 800;
+static const int VIRTUAL_HEIGHT = 800;
 
-void Graphics_Init2D(int width, int height) {
-    actualWidth = width;
+// Actual framebuffer size — updated every call to Graphics_Init2D
+static int actualWidth  = 800;
+static int actualHeight = 800;
+
+// Cached viewport parameters so ScreenToVirtual can use them without
+// recomputing (they are set by the most recent Graphics_Init2D call).
+static float vpOffsetX = 0.0f;
+static float vpOffsetY = 0.0f;
+static float vpWidth   = 800.0f;
+static float vpHeight  = 800.0f;
+
+void Graphics_Init2D(int width, int height)
+{
+    actualWidth  = width;
     actualHeight = height;
-    
+
+    float aspectRatio  = (float)VIRTUAL_WIDTH  / (float)VIRTUAL_HEIGHT;
+    float windowAspect = (float)width / (float)height;
+
+    if (windowAspect > aspectRatio) {
+        // Window is wider — letterbox on left & right
+        vpHeight  = (float)height;
+        vpWidth   = vpHeight * aspectRatio;
+        vpOffsetX = ((float)width - vpWidth) * 0.5f;
+        vpOffsetY = 0.0f;
+    } else {
+        // Window is taller — letterbox on top & bottom
+        vpWidth   = (float)width;
+        vpHeight  = vpWidth / aspectRatio;
+        vpOffsetX = 0.0f;
+        vpOffsetY = ((float)height - vpHeight) * 0.5f;
+    }
+
+    glViewport((int)vpOffsetX, (int)vpOffsetY, (int)vpWidth, (int)vpHeight);
+
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    
-    // Maintain aspect ratio while fitting virtual resolution
-    float aspectRatio = (float)virtualWidth / (float)virtualHeight;
-    float windowAspect = (float)width / (float)height;
-    
-    if (windowAspect > aspectRatio) {
-        // Window is wider than virtual - add black bars on sides
-        float scale = (float)height / (float)virtualHeight;
-        float viewportWidth = virtualWidth * scale;
-        float offset = (width - viewportWidth) / 2.0f;
-        glViewport((int)offset, 0, (int)viewportWidth, height);
-    } else {
-        // Window is taller than virtual - add black bars on top/bottom
-        float scale = (float)width / (float)virtualWidth;
-        float viewportHeight = virtualHeight * scale;
-        float offset = (height - viewportHeight) / 2.0f;
-        glViewport(0, (int)offset, width, (int)viewportHeight);
-    }
-    
-    // Set up orthographic projection with virtual resolution
-    glOrtho(0, virtualWidth, 0, virtualHeight, -1, 1);
+    glOrtho(0, VIRTUAL_WIDTH, 0, VIRTUAL_HEIGHT, -1, 1);
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
 }
 
-// Helper to convert actual mouse coordinates to virtual coordinates
-void Graphics_ScreenToVirtual(int screenX, int screenY, int* virtualX, int* virtualY) {
-    float aspectRatio = (float)virtualWidth / (float)virtualHeight;
-    float windowAspect = (float)actualWidth / (float)actualHeight;
-    
-    if (windowAspect > aspectRatio) {
-        // Window is wider
-        float scale = (float)actualHeight / (float)virtualHeight;
-        float viewportWidth = virtualWidth * scale;
-        float offset = (actualWidth - viewportWidth) / 2.0f;
-        
-        *virtualX = (int)((screenX - offset) / scale);
-        *virtualY = (int)(screenY / scale);
-    } else {
-        // Window is taller
-        float scale = (float)actualWidth / (float)virtualWidth;
-        float viewportHeight = virtualHeight * scale;
-        float offset = (actualHeight - viewportHeight) / 2.0f;
-        
-        *virtualX = (int)(screenX / scale);
-        *virtualY = (int)((screenY - offset) / scale);
-    }
-    
-    // Clamp to virtual resolution bounds
-    if (*virtualX < 0) *virtualX = 0;
-    if (*virtualX > virtualWidth) *virtualX = virtualWidth;
-    if (*virtualY < 0) *virtualY = 0;
-    if (*virtualY > virtualHeight) *virtualY = virtualHeight;
+void Graphics_ScreenToVirtual(int screenX, int screenY, int* virtualX, int* virtualY)
+{
+    // screenY from GLFW is top-left origin; OpenGL viewport is bottom-left origin.
+    int flippedY = actualHeight - screenY;
+
+    *virtualX = (int)(((float)(screenX  - vpOffsetX)) / vpWidth  * VIRTUAL_WIDTH);
+    *virtualY = (int)(((float)(flippedY - vpOffsetY)) / vpHeight * VIRTUAL_HEIGHT);
+
+    // Clamp to virtual bounds
+    if (*virtualX < 0)            *virtualX = 0;
+    if (*virtualX > VIRTUAL_WIDTH)  *virtualX = VIRTUAL_WIDTH;
+    if (*virtualY < 0)            *virtualY = 0;
+    if (*virtualY > VIRTUAL_HEIGHT) *virtualY = VIRTUAL_HEIGHT;
 }
 
-void Graphics_DrawRect(float x, float y, float w, float h, float r, float g, float b) {
+void Graphics_DrawRect(float x, float y, float w, float h, float r, float g, float b)
+{
     glColor3f(r, g, b);
     glBegin(GL_QUADS);
-    glVertex2f(x, y);
+    glVertex2f(x,     y);
     glVertex2f(x + w, y);
     glVertex2f(x + w, y + h);
-    glVertex2f(x, y + h);
+    glVertex2f(x,     y + h);
     glEnd();
 }
 
-void Graphics_DrawRectOutline(float x, float y, float w, float h, float r, float g, float b) {
+void Graphics_DrawRectOutline(float x, float y, float w, float h, float r, float g, float b)
+{
     glColor3f(r, g, b);
     glBegin(GL_LINE_LOOP);
-    glVertex2f(x, y);
+    glVertex2f(x,     y);
     glVertex2f(x + w, y);
     glVertex2f(x + w, y + h);
-    glVertex2f(x, y + h);
+    glVertex2f(x,     y + h);
     glEnd();
 }
 
-void Graphics_DrawText(const char* text, float x, float y, float scale, float r, float g, float b) {
+void Graphics_DrawText(const char* text, float x, float y, float scale, float r, float g, float b)
+{
     Text_Render(text, x, y, scale, (float[]){r, g, b});
 }

@@ -17,7 +17,7 @@ extern bool gameWon;
 extern int currentLevel;
 extern std::vector<LevelData> LEVELS;
 extern int LEVEL_COUNT;
-
+extern void LoadAndSetupLevel(int index);
 MenuSystem g_Menu;
 
 static void Menu_StartGame(void);
@@ -241,19 +241,39 @@ void Menu_Render(const MenuSystem* menu)
     }
 }
 
+// ─── Replace these two functions in menu.cpp ───────────────────────────────
+// LoadAndSetupLevel is defined in main.cpp and declared here:
+
+
 static void Menu_StartGame(void) {
     printf("Starting game from level 1\n");
     g_Menu.currentState = MENU_STATE_PLAYING;
-    g_Menu.selectedLevel = 0;  // Start at level 1
-    
-    // Load level 1
-    if (LEVEL_COUNT > 0) {
-        loadLevel(LEVELS[0], grid, player);
-        setupMesh(meshBuffers, grid);
-        gameWon = false;
-        currentLevel = 0;
-    }
+    g_Menu.selectedLevel = 0;
+    LoadAndSetupLevel(0);   // ← uses the safe helper; no inline glGen calls here
 }
+
+// Inside Menu_HandleClick, MENU_STATE_LEVEL_SELECT case:
+//   Replace the inline loadLevel / setupMesh block with:
+//
+//   if (menu->levelSelectButtons[i].hovered) {
+//       menu->selectedLevel = i;
+//       menu->currentState  = MENU_STATE_PLAYING;
+//       LoadAndSetupLevel(i);   // ← safe helper
+//   }
+
+// static void Menu_StartGame(void) {
+//     printf("Starting game from level 1\n");
+//     g_Menu.currentState = MENU_STATE_PLAYING;
+//     g_Menu.selectedLevel = 0;  // Start at level 1
+    
+//     // Load level 1
+//     if (LEVEL_COUNT > 0) {
+//         loadLevel(LEVELS[0], grid, player);
+//         setupMesh(meshBuffers, grid);
+//         gameWon = false;
+//         currentLevel = 0;
+//     }
+// }
 
 // static void Menu_StartGame(void) {
 //     printf("Starting game from level 1\n");
@@ -301,29 +321,30 @@ static void Menu_BackToMain(void) {
     printf("Returning to main menu\n");
     g_Menu.currentState = MENU_STATE_MAIN;
 }
+
+
+// menu.cpp  — only the two input functions shown; rest of file unchanged
+
 void Menu_ProcessInput(MenuSystem* menu, GLFWwindow* window, double mouseX, double mouseY)
 {
-    // Get current window size
     int width, height;
-    glfwGetWindowSize(window, &width, &height);
-    
-    // Convert to virtual coordinates
-    int virtualX, virtualY;
-    Graphics_ScreenToVirtual((int)mouseX, (int)mouseY, &virtualX, &virtualY);
-    
-    // Flip Y coordinate (GLFW origin top-left, our origin bottom-left)
-    virtualY = menu->windowHeight - virtualY;  // Use menu's stored virtual height
+    glfwGetFramebufferSize(window, &width, &height);   // use framebuffer, not window size
 
-    // Update button hover states using virtual coordinates
+    int virtualX, virtualY;
+    // Graphics_ScreenToVirtual already flips Y from GLFW top-left to OpenGL bottom-left
+    Graphics_ScreenToVirtual((int)mouseX, (int)mouseY, &virtualX, &virtualY);
+
+    // DO NOT flip virtualY again — ScreenToVirtual already did it
+
     switch (menu->currentState) {
         case MENU_STATE_MAIN:
             for (int i = 0; i < 4; i++) {
                 Button* btn = &menu->mainMenuButtons[i];
                 btn->hovered = (virtualX >= btn->x && virtualX <= btn->x + btn->w &&
-                               virtualY >= btn->y && virtualY <= btn->y + btn->h);
+                                virtualY >= btn->y && virtualY <= btn->y + btn->h);
             }
             break;
-            
+
         case MENU_STATE_LEVEL_SELECT:
             for (int i = 0; i < 10; i++) {
                 Button* btn = &menu->levelSelectButtons[i];
@@ -331,15 +352,15 @@ void Menu_ProcessInput(MenuSystem* menu, GLFWwindow* window, double mouseX, doub
                                 virtualY >= btn->y && virtualY <= btn->y + btn->h);
             }
             break;
-            
+
         case MENU_STATE_SETTINGS:
             for (int i = 0; i < 3; i++) {
                 Button* btn = &menu->settingsButtons[i];
                 btn->hovered = (virtualX >= btn->x && virtualX <= btn->x + btn->w &&
-                               virtualY >= btn->y && virtualY <= btn->y + btn->h);
+                                virtualY >= btn->y && virtualY <= btn->y + btn->h);
             }
             break;
-            
+
         default:
             break;
     }
@@ -347,16 +368,14 @@ void Menu_ProcessInput(MenuSystem* menu, GLFWwindow* window, double mouseX, doub
 
 void Menu_HandleClick(MenuSystem* menu, double mouseX, double mouseY, GLFWwindow* window)
 {
-    // Convert to virtual coordinates
     int width, height;
-    glfwGetWindowSize(window, &width, &height);
-    
+    glfwGetFramebufferSize(window, &width, &height);   // use framebuffer, not window size
+
     int virtualX, virtualY;
     Graphics_ScreenToVirtual((int)mouseX, (int)mouseY, &virtualX, &virtualY);
-    
-    // Flip Y coordinate
-    virtualY = menu->windowHeight - virtualY;
-    
+
+    // DO NOT flip virtualY again — ScreenToVirtual already did it
+
     switch (menu->currentState) {
         case MENU_STATE_MAIN:
             for (int i = 0; i < 4; i++) {
@@ -365,7 +384,7 @@ void Menu_HandleClick(MenuSystem* menu, double mouseX, double mouseY, GLFWwindow
                 }
             }
             break;
-            
+
         case MENU_STATE_LEVEL_SELECT:
             for (int i = 0; i < 10; i++) {
                 if (menu->levelSelectButtons[i].hovered) {
@@ -379,32 +398,28 @@ void Menu_HandleClick(MenuSystem* menu, double mouseX, double mouseY, GLFWwindow
                     }
                 }
             }
-            // Check for top-right corner (using virtual coordinates)
-            if (virtualX > menu->windowWidth * 0.9 && virtualY > menu->windowHeight * 0.9) {
+            // Top-right corner in virtual coords → back to main
+            if (virtualX > menu->windowWidth * 0.9f && virtualY > menu->windowHeight * 0.9f) {
                 menu->currentState = MENU_STATE_MAIN;
             }
             break;
-            
+
         case MENU_STATE_SETTINGS:
             for (int i = 0; i < 3; i++) {
-                if (menu->settingsButtons[i].hovered) {
-                    if (i == 2) {  // Back button
-                        menu->currentState = MENU_STATE_MAIN;
-                    }
+                if (menu->settingsButtons[i].hovered && i == 2) {
+                    menu->currentState = MENU_STATE_MAIN;
                 }
             }
             break;
-            
+
         case MENU_STATE_HELP:
-            // Click anywhere to go back
             menu->currentState = MENU_STATE_MAIN;
             break;
-            
+
         default:
             break;
     }
 }
-
 
 // void Menu_HandleClick(MenuSytem* menu, double mouseX, double mouseY, GLFWwindow* menu)
 // {

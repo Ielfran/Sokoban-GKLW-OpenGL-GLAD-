@@ -189,93 +189,92 @@ ShaderProgram shader;
 #include "graphics.h"
 #include "text.h"
 
-static int virtualWidth = 800;
-static int virtualHeight = 600;
-static int actualWidth = 800;
-static int actualHeight = 600;
+// Virtual (logical) resolution — must match the resolution used in Menu_Init
+// and must be square to match the 800x800 window.
+static const int VIRTUAL_WIDTH  = 800;
+static const int VIRTUAL_HEIGHT = 800;
 
-void Graphics_Init2D(int width, int height) {
-    actualWidth = width;
+// Actual framebuffer size — updated every call to Graphics_Init2D
+static int actualWidth  = 800;
+static int actualHeight = 800;
+
+// Cached viewport parameters so ScreenToVirtual can use them without
+// recomputing (they are set by the most recent Graphics_Init2D call).
+static float vpOffsetX = 0.0f;
+static float vpOffsetY = 0.0f;
+static float vpWidth   = 800.0f;
+static float vpHeight  = 800.0f;
+
+void Graphics_Init2D(int width, int height)
+{
+    actualWidth  = width;
     actualHeight = height;
-    
+
+    float aspectRatio  = (float)VIRTUAL_WIDTH  / (float)VIRTUAL_HEIGHT;
+    float windowAspect = (float)width / (float)height;
+
+    if (windowAspect > aspectRatio) {
+        // Window is wider — letterbox on left & right
+        vpHeight  = (float)height;
+        vpWidth   = vpHeight * aspectRatio;
+        vpOffsetX = ((float)width - vpWidth) * 0.5f;
+        vpOffsetY = 0.0f;
+    } else {
+        // Window is taller — letterbox on top & bottom
+        vpWidth   = (float)width;
+        vpHeight  = vpWidth / aspectRatio;
+        vpOffsetX = 0.0f;
+        vpOffsetY = ((float)height - vpHeight) * 0.5f;
+    }
+
+    glViewport((int)vpOffsetX, (int)vpOffsetY, (int)vpWidth, (int)vpHeight);
+
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    
-    // Maintain aspect ratio while fitting virtual resolution
-    float aspectRatio = (float)virtualWidth / (float)virtualHeight;
-    float windowAspect = (float)width / (float)height;
-    
-    if (windowAspect > aspectRatio) {
-        // Window is wider than virtual - add black bars on sides
-        float scale = (float)height / (float)virtualHeight;
-        float viewportWidth = virtualWidth * scale;
-        float offset = (width - viewportWidth) / 2.0f;
-        glViewport((int)offset, 0, (int)viewportWidth, height);
-    } else {
-        // Window is taller than virtual - add black bars on top/bottom
-        float scale = (float)width / (float)virtualWidth;
-        float viewportHeight = virtualHeight * scale;
-        float offset = (height - viewportHeight) / 2.0f;
-        glViewport(0, (int)offset, width, (int)viewportHeight);
-    }
-    
-    // Set up orthographic projection with virtual resolution
-    glOrtho(0, virtualWidth, 0, virtualHeight, -1, 1);
+    glOrtho(0, VIRTUAL_WIDTH, 0, VIRTUAL_HEIGHT, -1, 1);
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
 }
 
-// Helper to convert actual mouse coordinates to virtual coordinates
-void Graphics_ScreenToVirtual(int screenX, int screenY, int* virtualX, int* virtualY) {
-    float aspectRatio = (float)virtualWidth / (float)virtualHeight;
-    float windowAspect = (float)actualWidth / (float)actualHeight;
-    
-    if (windowAspect > aspectRatio) {
-        // Window is wider
-        float scale = (float)actualHeight / (float)virtualHeight;
-        float viewportWidth = virtualWidth * scale;
-        float offset = (actualWidth - viewportWidth) / 2.0f;
-        
-        *virtualX = (int)((screenX - offset) / scale);
-        *virtualY = (int)(screenY / scale);
-    } else {
-        // Window is taller
-        float scale = (float)actualWidth / (float)virtualWidth;
-        float viewportHeight = virtualHeight * scale;
-        float offset = (actualHeight - viewportHeight) / 2.0f;
-        
-        *virtualX = (int)(screenX / scale);
-        *virtualY = (int)((screenY - offset) / scale);
-    }
-    
-    // Clamp to virtual resolution bounds
-    if (*virtualX < 0) *virtualX = 0;
-    if (*virtualX > virtualWidth) *virtualX = virtualWidth;
-    if (*virtualY < 0) *virtualY = 0;
-    if (*virtualY > virtualHeight) *virtualY = virtualHeight;
+void Graphics_ScreenToVirtual(int screenX, int screenY, int* virtualX, int* virtualY)
+{
+    // screenY from GLFW is top-left origin; OpenGL viewport is bottom-left origin.
+    int flippedY = actualHeight - screenY;
+
+    *virtualX = (int)(((float)(screenX  - vpOffsetX)) / vpWidth  * VIRTUAL_WIDTH);
+    *virtualY = (int)(((float)(flippedY - vpOffsetY)) / vpHeight * VIRTUAL_HEIGHT);
+
+    // Clamp to virtual bounds
+    if (*virtualX < 0)            *virtualX = 0;
+    if (*virtualX > VIRTUAL_WIDTH)  *virtualX = VIRTUAL_WIDTH;
+    if (*virtualY < 0)            *virtualY = 0;
+    if (*virtualY > VIRTUAL_HEIGHT) *virtualY = VIRTUAL_HEIGHT;
 }
 
-void Graphics_DrawRect(float x, float y, float w, float h, float r, float g, float b) {
+void Graphics_DrawRect(float x, float y, float w, float h, float r, float g, float b)
+{
     glColor3f(r, g, b);
     glBegin(GL_QUADS);
-    glVertex2f(x, y);
+    glVertex2f(x,     y);
     glVertex2f(x + w, y);
     glVertex2f(x + w, y + h);
-    glVertex2f(x, y + h);
+    glVertex2f(x,     y + h);
     glEnd();
 }
 
-void Graphics_DrawRectOutline(float x, float y, float w, float h, float r, float g, float b) {
+void Graphics_DrawRectOutline(float x, float y, float w, float h, float r, float g, float b)
+{
     glColor3f(r, g, b);
     glBegin(GL_LINE_LOOP);
-    glVertex2f(x, y);
+    glVertex2f(x,     y);
     glVertex2f(x + w, y);
     glVertex2f(x + w, y + h);
-    glVertex2f(x, y + h);
+    glVertex2f(x,     y + h);
     glEnd();
 }
 
-void Graphics_DrawText(const char* text, float x, float y, float scale, float r, float g, float b) {
+void Graphics_DrawText(const char* text, float x, float y, float scale, float r, float g, float b)
+{
     Text_Render(text, x, y, scale, (float[]){r, g, b});
 }
 #include "grid.h"
@@ -733,18 +732,33 @@ bool loadLevelFromFile(const std::string& filename, LevelData& levelData)
 #include "graphics.h"
 #include "globals.h"
 
-constexpr int width = 800;
-constexpr int height = 800;
+constexpr int WIDTH  = 800;
+constexpr int HEIGHT = 800;
+
+// Non-static so InitGame can reset it explicitly
+static int oldPlayerX = -99;
+static int oldPlayerY = -99;
+
+// Single place that loads a level and resets all derived state
+void LoadAndSetupLevel(int index) {
+    if (index < 0 || index >= LEVEL_COUNT) return;
+    currentLevel = index;
+    loadLevel(LEVELS[index], grid, player);
+    setupMesh(meshBuffers, grid);   // safe: cleans up old buffers first
+    gameWon = false;
+    oldPlayerX = player.x;         // sync tracker — no spurious updateMesh on frame 1
+    oldPlayerY = player.y;
+    printf("Level %d loaded. Boxes: %d  Player: (%d,%d)\n",
+           index + 1, grid.boxesRemaining, player.x, player.y);
+}
 
 // Function prototypes
 static void InitGame(void);
-static void UpdateGame(void);
-static void RenderGame(void);
 static void MouseButtonCallback(GLFWwindow* window, int button, int action, int mods);
 static void KeyCallback(GLFWwindow* window, int key, int scancode, int action, int mods);
 
 int main() {
-    GLFWwindow* window = window_create(width, height, "Sokoban");
+    GLFWwindow* window = window_create(WIDTH, HEIGHT, "Sokoban");
     if (!window) {
         std::cerr << "The window cannot be created\n";
         glfwTerminate();
@@ -752,25 +766,19 @@ int main() {
     }
 
     printf("Window created successfully\n");
-    
-    // Set callbacks
+
     glfwSetMouseButtonCallback(window, MouseButtonCallback);
     glfwSetKeyCallback(window, KeyCallback);
 
-    printf("Callbacks set\n");
-
-    // Initialize text rendering
     if (!Text_Init("assets/arial.ttf")) {
         fprintf(stderr, "Warning: Text rendering not available\n");
     } else {
         printf("Text rendering initialized\n");
     }
 
-    // Initialize shader
     shader = shader_create("shaders/shader.vert", "shaders/shader.frag");
     printf("Shader created, ID: %u\n", shader.id);
 
-    // Load levels
     if (!loadAllLevels("assets/levels")) {
         fprintf(stderr, "Failed to load levels from assets/levels/\n");
         glfwTerminate();
@@ -778,106 +786,92 @@ int main() {
     }
     printf("Levels loaded: %d\n", LEVEL_COUNT);
 
-    // Initialize menu system
-    Menu_Init(&g_Menu, 800, 600);
+    // IMPORTANT: Menu uses virtual 800x800 to match VIRTUAL_WIDTH/HEIGHT in graphics.cpp
+    Menu_Init(&g_Menu, 800, 800);
     g_Menu.currentState = MENU_STATE_MAIN;
-    printf("Menu initialized, state: %d\n", g_Menu.currentState);
-    
-    // Initialize 2D graphics for menu
-    Graphics_Init2D(width, height);
-    printf("2D graphics initialized\n");
+    printf("Menu initialized\n");
 
-    // Initialize game
+    // Prime the 2D projection with the initial window size
+    {
+        int fw, fh;
+        glfwGetFramebufferSize(window, &fw, &fh);
+        Graphics_Init2D(fw, fh);
+    }
+
     InitGame();
     printf("Game initialized\n");
 
-    // Main loop
     int frameCount = 0;
     while (!glfwWindowShouldClose(window)) {
-//        frameCount++;
-	    int actualWidth, actualHeight;
-	    glfwGetWindowSize(window, &actualWidth, &actualHeight);
-		
-        // Get mouse position for menu
+        frameCount++;
+
+        // Always get the CURRENT framebuffer size so resize / maximize works
+        int fbWidth, fbHeight;
+        glfwGetFramebufferSize(window, &fbWidth, &fbHeight);
+
+        // Mouse position (screen coords, top-left origin from GLFW)
         double mouseX, mouseY;
         glfwGetCursorPos(window, &mouseX, &mouseY);
-        
-        // Process menu input if menu is active
+
         if (g_Menu.currentState != MENU_STATE_PLAYING) {
+            // Refresh 2D projection for current framebuffer size every frame
+            Graphics_Init2D(fbWidth, fbHeight);
             Menu_ProcessInput(&g_Menu, window, mouseX, mouseY);
         } else {
-            // Store old player position to detect movement
             static int oldPlayerX = -1;
             static int oldPlayerY = -1;
-            
-            // Process game input
+
             processInput(window, grid, player, gameWon);
-            
-            // Check if player moved
+
             if (oldPlayerX != player.x || oldPlayerY != player.y) {
-                printf("Player moved from (%d,%d) to (%d,%d) - updating mesh\n", 
+                printf("Player moved from (%d,%d) to (%d,%d) - updating mesh\n",
                        oldPlayerX, oldPlayerY, player.x, player.y);
                 updateMesh(meshBuffers, grid);
                 oldPlayerX = player.x;
                 oldPlayerY = player.y;
             }
-            
-            // Check for level switching
+
             int levelSwitch = checkLevelSwitch(window, LEVEL_COUNT);
             if (levelSwitch >= 0 && levelSwitch < LEVEL_COUNT) {
                 printf("Switching to level %d\n", levelSwitch + 1);
                 currentLevel = levelSwitch;
                 loadLevel(LEVELS[currentLevel], grid, player);
                 updateMesh(meshBuffers, grid);
-                gameWon = false;  // Reset win flag
+                gameWon = false;
                 oldPlayerX = player.x;
                 oldPlayerY = player.y;
-                printf("Level loaded. Boxes to place: %d\n", grid.boxesRemaining);
             }
-            
-            // Check for ESC to return to menu
+
             if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
                 printf("ESC pressed - returning to menu\n");
                 g_Menu.currentState = MENU_STATE_MAIN;
             }
         }
 
-        // Clear screen
+        // ---- Clear ----
         glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
 
-        // Draw a test rectangle to verify rendering works
-        // glColor3f(1.0f, 0.0f, 0.0f);
-        // glBegin(GL_QUADS);
-        // glVertex2f(50, 50);
-        // glVertex2f(100, 50);
-        // glVertex2f(100, 100);
-        // glVertex2f(50, 100);
-        // glEnd();
-
         if (g_Menu.currentState == MENU_STATE_PLAYING) {
-            // Render game
+            // Game: shader renders into the NDC viewport set by Graphics_Init2D
+            Graphics_Init2D(fbWidth, fbHeight);
             shader_use(shader);
             renderMesh(meshBuffers);
-            
-            // Render game HUD
-            Graphics_Init2D(width, height);
-            char levelText[100];
-            sprintf(levelText, "Level: %d  Boxes: %d  Player: (%d,%d)", 
+
+            // HUD overlay (same virtual coordinate space)
+            char levelText[128];
+            sprintf(levelText, "Level: %d  Boxes: %d  Player: (%d,%d)",
                     currentLevel + 1, grid.boxesRemaining, player.x, player.y);
-//            Text_Render(levelText, 10, height - 30, 0.4f, (float[]){1.0f, 1.0f, 1.0f});
-            Text_Render(levelText, 10, 570, 0.4f, (float[]){1.0f, 1.0f, 1.0f});
-            
+            Text_Render(levelText, 10, 770, 0.4f, (float[]){1.0f, 1.0f, 1.0f});
+
             if (gameWon) {
-                Text_Render("LEVEL COMPLETE!", width/2 - 100, height/2, 1.0f, (float[]){0.0f, 1.0f, 0.0f});
+                Text_Render("LEVEL COMPLETE!", 300, 400, 1.0f, (float[]){0.0f, 1.0f, 0.0f});
             }
         } else {
-            // Render menu
-            Graphics_Init2D(actualWidth, actualHeight);
+            // Menu: 2D projection already set above
             Menu_Render(&g_Menu);
         }
 
-        // Check for OpenGL errors
         GLenum err = glGetError();
         if (err != GL_NO_ERROR && frameCount % 60 == 0) {
             printf("OpenGL error: 0x%x\n", err);
@@ -887,7 +881,6 @@ int main() {
         glfwPollEvents();
     }
 
-    // Cleanup
     cleanupMesh(meshBuffers);
     shader_destroy(&shader);
     Text_Cleanup();
@@ -899,30 +892,17 @@ int main() {
 static void InitGame(void) {
     player.x = -1;
     player.y = -1;
-    
+
     if (LEVEL_COUNT > 0) {
-        // Just initialize grid to empty
-        grid.width = 0;
-        grid.height = 0;
-        grid.tiles = NULL;
-        grid.playerX = -1;
-        grid.playerY = -1;
+        grid.width         = 0;
+        grid.height        = 0;
+        grid.tiles         = NULL;
+        grid.playerX       = -1;
+        grid.playerY       = -1;
         grid.boxesRemaining = 0;
-        
-        gameWon = false;
-        currentLevel = 0;
+        gameWon            = false;
+        currentLevel       = 0;
     }
-}
-
-static void UpdateGame(void) {
-    if (!gameWon) {
-        updateMesh(meshBuffers, grid);
-    }
-}
-
-static void RenderGame(void) {
-    shader_use(shader);
-    renderMesh(meshBuffers);
 }
 
 static void MouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
@@ -939,10 +919,7 @@ static void KeyCallback(GLFWwindow* window, int key, int scancode, int action, i
         if (g_Menu.currentState == MENU_STATE_PLAYING) {
             printf("ESC pressed: Returning to main menu\n");
             g_Menu.currentState = MENU_STATE_MAIN;
-        } else if (g_Menu.currentState == MENU_STATE_MAIN) {
-            printf("ESC pressed on main menu\n");
-            // Could add exit confirmation here
-        } else {
+        } else if (g_Menu.currentState != MENU_STATE_MAIN) {
             printf("ESC pressed: Returning to main menu from state %d\n", g_Menu.currentState);
             g_Menu.currentState = MENU_STATE_MAIN;
         }
@@ -967,7 +944,7 @@ extern bool gameWon;
 extern int currentLevel;
 extern std::vector<LevelData> LEVELS;
 extern int LEVEL_COUNT;
-
+extern void LoadAndSetupLevel(int index);
 MenuSystem g_Menu;
 
 static void Menu_StartGame(void);
@@ -1191,19 +1168,39 @@ void Menu_Render(const MenuSystem* menu)
     }
 }
 
+// ─── Replace these two functions in menu.cpp ───────────────────────────────
+// LoadAndSetupLevel is defined in main.cpp and declared here:
+
+
 static void Menu_StartGame(void) {
     printf("Starting game from level 1\n");
     g_Menu.currentState = MENU_STATE_PLAYING;
-    g_Menu.selectedLevel = 0;  // Start at level 1
-    
-    // Load level 1
-    if (LEVEL_COUNT > 0) {
-        loadLevel(LEVELS[0], grid, player);
-        setupMesh(meshBuffers, grid);
-        gameWon = false;
-        currentLevel = 0;
-    }
+    g_Menu.selectedLevel = 0;
+    LoadAndSetupLevel(0);   // ← uses the safe helper; no inline glGen calls here
 }
+
+// Inside Menu_HandleClick, MENU_STATE_LEVEL_SELECT case:
+//   Replace the inline loadLevel / setupMesh block with:
+//
+//   if (menu->levelSelectButtons[i].hovered) {
+//       menu->selectedLevel = i;
+//       menu->currentState  = MENU_STATE_PLAYING;
+//       LoadAndSetupLevel(i);   // ← safe helper
+//   }
+
+// static void Menu_StartGame(void) {
+//     printf("Starting game from level 1\n");
+//     g_Menu.currentState = MENU_STATE_PLAYING;
+//     g_Menu.selectedLevel = 0;  // Start at level 1
+    
+//     // Load level 1
+//     if (LEVEL_COUNT > 0) {
+//         loadLevel(LEVELS[0], grid, player);
+//         setupMesh(meshBuffers, grid);
+//         gameWon = false;
+//         currentLevel = 0;
+//     }
+// }
 
 // static void Menu_StartGame(void) {
 //     printf("Starting game from level 1\n");
@@ -1251,29 +1248,30 @@ static void Menu_BackToMain(void) {
     printf("Returning to main menu\n");
     g_Menu.currentState = MENU_STATE_MAIN;
 }
+
+
+// menu.cpp  — only the two input functions shown; rest of file unchanged
+
 void Menu_ProcessInput(MenuSystem* menu, GLFWwindow* window, double mouseX, double mouseY)
 {
-    // Get current window size
     int width, height;
-    glfwGetWindowSize(window, &width, &height);
-    
-    // Convert to virtual coordinates
-    int virtualX, virtualY;
-    Graphics_ScreenToVirtual((int)mouseX, (int)mouseY, &virtualX, &virtualY);
-    
-    // Flip Y coordinate (GLFW origin top-left, our origin bottom-left)
-    virtualY = menu->windowHeight - virtualY;  // Use menu's stored virtual height
+    glfwGetFramebufferSize(window, &width, &height);   // use framebuffer, not window size
 
-    // Update button hover states using virtual coordinates
+    int virtualX, virtualY;
+    // Graphics_ScreenToVirtual already flips Y from GLFW top-left to OpenGL bottom-left
+    Graphics_ScreenToVirtual((int)mouseX, (int)mouseY, &virtualX, &virtualY);
+
+    // DO NOT flip virtualY again — ScreenToVirtual already did it
+
     switch (menu->currentState) {
         case MENU_STATE_MAIN:
             for (int i = 0; i < 4; i++) {
                 Button* btn = &menu->mainMenuButtons[i];
                 btn->hovered = (virtualX >= btn->x && virtualX <= btn->x + btn->w &&
-                               virtualY >= btn->y && virtualY <= btn->y + btn->h);
+                                virtualY >= btn->y && virtualY <= btn->y + btn->h);
             }
             break;
-            
+
         case MENU_STATE_LEVEL_SELECT:
             for (int i = 0; i < 10; i++) {
                 Button* btn = &menu->levelSelectButtons[i];
@@ -1281,15 +1279,15 @@ void Menu_ProcessInput(MenuSystem* menu, GLFWwindow* window, double mouseX, doub
                                 virtualY >= btn->y && virtualY <= btn->y + btn->h);
             }
             break;
-            
+
         case MENU_STATE_SETTINGS:
             for (int i = 0; i < 3; i++) {
                 Button* btn = &menu->settingsButtons[i];
                 btn->hovered = (virtualX >= btn->x && virtualX <= btn->x + btn->w &&
-                               virtualY >= btn->y && virtualY <= btn->y + btn->h);
+                                virtualY >= btn->y && virtualY <= btn->y + btn->h);
             }
             break;
-            
+
         default:
             break;
     }
@@ -1297,16 +1295,14 @@ void Menu_ProcessInput(MenuSystem* menu, GLFWwindow* window, double mouseX, doub
 
 void Menu_HandleClick(MenuSystem* menu, double mouseX, double mouseY, GLFWwindow* window)
 {
-    // Convert to virtual coordinates
     int width, height;
-    glfwGetWindowSize(window, &width, &height);
-    
+    glfwGetFramebufferSize(window, &width, &height);   // use framebuffer, not window size
+
     int virtualX, virtualY;
     Graphics_ScreenToVirtual((int)mouseX, (int)mouseY, &virtualX, &virtualY);
-    
-    // Flip Y coordinate
-    virtualY = menu->windowHeight - virtualY;
-    
+
+    // DO NOT flip virtualY again — ScreenToVirtual already did it
+
     switch (menu->currentState) {
         case MENU_STATE_MAIN:
             for (int i = 0; i < 4; i++) {
@@ -1315,7 +1311,7 @@ void Menu_HandleClick(MenuSystem* menu, double mouseX, double mouseY, GLFWwindow
                 }
             }
             break;
-            
+
         case MENU_STATE_LEVEL_SELECT:
             for (int i = 0; i < 10; i++) {
                 if (menu->levelSelectButtons[i].hovered) {
@@ -1329,32 +1325,28 @@ void Menu_HandleClick(MenuSystem* menu, double mouseX, double mouseY, GLFWwindow
                     }
                 }
             }
-            // Check for top-right corner (using virtual coordinates)
-            if (virtualX > menu->windowWidth * 0.9 && virtualY > menu->windowHeight * 0.9) {
+            // Top-right corner in virtual coords → back to main
+            if (virtualX > menu->windowWidth * 0.9f && virtualY > menu->windowHeight * 0.9f) {
                 menu->currentState = MENU_STATE_MAIN;
             }
             break;
-            
+
         case MENU_STATE_SETTINGS:
             for (int i = 0; i < 3; i++) {
-                if (menu->settingsButtons[i].hovered) {
-                    if (i == 2) {  // Back button
-                        menu->currentState = MENU_STATE_MAIN;
-                    }
+                if (menu->settingsButtons[i].hovered && i == 2) {
+                    menu->currentState = MENU_STATE_MAIN;
                 }
             }
             break;
-            
+
         case MENU_STATE_HELP:
-            // Click anywhere to go back
             menu->currentState = MENU_STATE_MAIN;
             break;
-            
+
         default:
             break;
     }
 }
-
 
 // void Menu_HandleClick(MenuSytem* menu, double mouseX, double mouseY, GLFWwindow* menu)
 // {
@@ -1456,89 +1448,83 @@ void Menu_Cleanup(void)
 #include <glad/glad.h>
 #include "mesh.h"
 #include <iostream>
-#include <cstdio>  // For printf
+#include <cstdio>
 
 void generateVertices(const Grid& grid, std::vector<float>& vertices) {
     vertices.clear();
-    
+
     if (grid.width == 0 || grid.height == 0 || grid.tiles == NULL) {
         printf("Warning: Cannot generate vertices - grid is empty\n");
         return;
     }
-    
-    float tileSize = 2.0f / grid.width; // Use the width for simplicity (square grid)
-    
+
+    float tileSize = 2.0f / grid.width;
+
     for (int y = 0; y < grid.height; ++y) {
         for (int x = 0; x < grid.width; ++x) {
-            // Get the tile from the grid (use const reference to avoid copy)
             const Tile& tile = grid.tiles[y * grid.width + x];
-            
-            // Start with the tile's actual color
-            float r = tile.r;
-            float g = tile.g;
-            float b = tile.b;
-            
-            // Override color for player position
+
+            float r = tile.r, g = tile.g, b = tile.b;
+
             if (x == grid.playerX && y == grid.playerY) {
-                r = 1.0f;  // Red for player
-                g = 0.0f;
-                b = 0.0f;
+                r = 1.0f; g = 0.0f; b = 0.0f;
             }
-            
-            float left = -1.0f + x * tileSize;
-            float right = left + tileSize;
+
+            float left   = -1.0f + x * tileSize;
+            float right  = left + tileSize;
             float bottom = -1.0f + y * tileSize;
-            float top = bottom + tileSize;
-            
-            // Push the vertices for the current tile
+            float top    = bottom + tileSize;
+
             // Bottom Left
-            vertices.push_back(left);  vertices.push_back(bottom);  
-            vertices.push_back(r); vertices.push_back(g); vertices.push_back(b);
-            
+            vertices.push_back(left);   vertices.push_back(bottom);
+            vertices.push_back(r);      vertices.push_back(g); vertices.push_back(b);
             // Bottom Right
-            vertices.push_back(right); vertices.push_back(bottom);  
-            vertices.push_back(r); vertices.push_back(g); vertices.push_back(b);
-            
+            vertices.push_back(right);  vertices.push_back(bottom);
+            vertices.push_back(r);      vertices.push_back(g); vertices.push_back(b);
             // Top Right
-            vertices.push_back(right); vertices.push_back(top);     
-            vertices.push_back(r); vertices.push_back(g); vertices.push_back(b);
-            
+            vertices.push_back(right);  vertices.push_back(top);
+            vertices.push_back(r);      vertices.push_back(g); vertices.push_back(b);
             // Top Left
-            vertices.push_back(left);  vertices.push_back(top);     
-            vertices.push_back(r); vertices.push_back(g); vertices.push_back(b);
+            vertices.push_back(left);   vertices.push_back(top);
+            vertices.push_back(r);      vertices.push_back(g); vertices.push_back(b);
         }
     }
 }
 
 void generateIndices(const Grid& grid, std::vector<unsigned int>& indices) {
     indices.clear();
-    
-    if (grid.width == 0 || grid.height == 0) {
-        return;
-    }
-    
-    // Generate indices for each tile
+
+    if (grid.width == 0 || grid.height == 0) return;
+
     for (int i = 0; i < grid.width * grid.height; ++i) {
-        int startIdx = i * 4;
-        
-        indices.push_back(startIdx);       // Bottom left
-        indices.push_back(startIdx + 1);   // Bottom right
-        indices.push_back(startIdx + 2);   // Top right
-        
-        indices.push_back(startIdx);       // Bottom left
-        indices.push_back(startIdx + 2);   // Top right
-        indices.push_back(startIdx + 3);   // Top left
+        int s = i * 4;
+        indices.push_back(s);     indices.push_back(s + 1); indices.push_back(s + 2);
+        indices.push_back(s);     indices.push_back(s + 2); indices.push_back(s + 3);
     }
 }
 
 void setupMesh(OpenGLBuffers& buffers, const Grid& grid) {
+    // ---- Safe to call repeatedly: delete old buffers first ----
+    if (buffers.VAO != 0) {
+        glDeleteVertexArrays(1, &buffers.VAO);
+        glDeleteBuffers(1, &buffers.VBO);
+        glDeleteBuffers(1, &buffers.EBO);
+        buffers.VAO = buffers.VBO = buffers.EBO = 0;
+        buffers.count = 0;
+    }
+
     std::vector<float> vertices;
     std::vector<unsigned int> indices;
 
     generateVertices(grid, vertices);
     generateIndices(grid, indices);
 
-    buffers.count = indices.size();
+    if (vertices.empty() || indices.empty()) {
+        printf("Warning: setupMesh called with empty grid\n");
+        return;
+    }
+
+    buffers.count = (int)indices.size();
 
     glGenVertexArrays(1, &buffers.VAO);
     glGenBuffers(1, &buffers.VBO);
@@ -1546,25 +1532,21 @@ void setupMesh(OpenGLBuffers& buffers, const Grid& grid) {
 
     glBindVertexArray(buffers.VAO);
 
-    // VBO: Vertex buffer for positions and colors
     glBindBuffer(GL_ARRAY_BUFFER, buffers.VBO);
     glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(float), vertices.data(), GL_DYNAMIC_DRAW);
 
-    // EBO: Element buffer for indices
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffers.EBO);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(unsigned int), indices.data(), GL_STATIC_DRAW);
 
-    // Position attribute
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)0);
     glEnableVertexAttribArray(0);
 
-    // Color attribute
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)(2 * sizeof(float)));
     glEnableVertexAttribArray(1);
 
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindVertexArray(0);
-    
+
     printf("Mesh setup complete with %zu vertices, %d indices\n", vertices.size(), buffers.count);
 }
 
@@ -1573,38 +1555,42 @@ void updateMesh(OpenGLBuffers& buffers, const Grid& grid) {
         printf("Warning: Cannot update mesh - grid is empty\n");
         return;
     }
-    
+
+    // Guard: if setupMesh hasn't been called yet, do it now
+    if (buffers.VAO == 0) {
+        printf("updateMesh: VAO not set up, calling setupMesh first\n");
+        setupMesh(buffers, grid);
+        return;
+    }
+
     std::vector<float> vertices;
     generateVertices(grid, vertices);
-    
+
     if (vertices.empty()) {
         printf("Warning: No vertices generated for mesh\n");
         return;
     }
-    
-    // Debug: Print player position to confirm updates
-    static int updateCount = 0;
-    updateCount++;
-    if (updateCount % 10 == 0) {
-        printf("Updating mesh #%d: player at (%d,%d), %zu vertices\n", 
-               updateCount, grid.playerX, grid.playerY, vertices.size());
-    }
-    
+
     glBindBuffer(GL_ARRAY_BUFFER, buffers.VBO);
     glBufferSubData(GL_ARRAY_BUFFER, 0, vertices.size() * sizeof(float), vertices.data());
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
 void renderMesh(const OpenGLBuffers& buffers) {
+    if (buffers.VAO == 0 || buffers.count == 0) return;  // nothing to draw yet
     glBindVertexArray(buffers.VAO);
     glDrawElements(GL_TRIANGLES, buffers.count, GL_UNSIGNED_INT, 0);
     glBindVertexArray(0);
 }
 
 void cleanupMesh(OpenGLBuffers& buffers) {
-    glDeleteVertexArrays(1, &buffers.VAO);
-    glDeleteBuffers(1, &buffers.VBO);
-    glDeleteBuffers(1, &buffers.EBO);
+    if (buffers.VAO != 0) {
+        glDeleteVertexArrays(1, &buffers.VAO);
+        glDeleteBuffers(1, &buffers.VBO);
+        glDeleteBuffers(1, &buffers.EBO);
+        buffers.VAO = buffers.VBO = buffers.EBO = 0;
+        buffers.count = 0;
+    }
 }
 #include <glad/glad.h>
 #define GLFW_INCLUDE_NONE
@@ -1979,43 +1965,41 @@ void checkCompileErrors(unsigned int shader, int type) {
 #include <iostream>
 #include "window.h"
 
+// NOTE: We do NOT reset the viewport here anymore.
+// Graphics_Init2D() owns the viewport and handles letterboxing.
+// Resetting it here would break the virtual-coordinate system.
 static void framebuffer_cb(GLFWwindow* window, int w, int h)
 {
-  glViewport(0, 0, w, h);
-  glMatrixMode(GL_PROJECTION);
-  glLoadIdentity();
-  glOrtho(0, w, 0, h, -1, 1);
-  glMatrixMode(GL_MODELVIEW);
-  glLoadIdentity();
+    // Intentionally empty — Graphics_Init2D handles viewport on each frame.
+    (void)window; (void)w; (void)h;
 }
-
 
 GLFWwindow* window_create(int w, int h, const char* title)
 {
-  glfwInit();
-  glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-  glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
-  glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_COMPAT_PROFILE);
-  #ifdef __APPLE__
+    glfwInit();
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_COMPAT_PROFILE);
+#ifdef __APPLE__
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
-  #endif
+#endif
 
-  GLFWwindow* win = glfwCreateWindow(w, h, title, NULL, NULL);
+    GLFWwindow* win = glfwCreateWindow(w, h, title, NULL, NULL);
 
-  if (!win) {
-	std::cerr << "Failed to create GLFW window";
-	glfwTerminate();
-  }
+    if (!win) {
+        std::cerr << "Failed to create GLFW window";
+        glfwTerminate();
+    }
 
-  glfwMakeContextCurrent(win);
-  glfwSetInputMode(win, GLFW_STICKY_KEYS, GLFW_TRUE);
-  glfwSetFramebufferSizeCallback(win, framebuffer_cb);
+    glfwMakeContextCurrent(win);
+    glfwSetInputMode(win, GLFW_STICKY_KEYS, GLFW_TRUE);
+    glfwSetFramebufferSizeCallback(win, framebuffer_cb);
 
-  if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
-	std::cerr << "Failed to initilize GLAD\n";
-  }
+    if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
+        std::cerr << "Failed to initilize GLAD\n";
+    }
 
-  return win;
+    return win;
 }
 #pragma once
 #ifndef GAME_H

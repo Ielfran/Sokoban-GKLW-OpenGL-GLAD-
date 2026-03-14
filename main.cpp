@@ -15,18 +15,33 @@
 #include "graphics.h"
 #include "globals.h"
 
-constexpr int width = 800;
-constexpr int height = 800;
+constexpr int WIDTH  = 800;
+constexpr int HEIGHT = 800;
+
+// Non-static so InitGame can reset it explicitly
+static int oldPlayerX = -99;
+static int oldPlayerY = -99;
+
+// Single place that loads a level and resets all derived state
+void LoadAndSetupLevel(int index) {
+    if (index < 0 || index >= LEVEL_COUNT) return;
+    currentLevel = index;
+    loadLevel(LEVELS[index], grid, player);
+    setupMesh(meshBuffers, grid);   // safe: cleans up old buffers first
+    gameWon = false;
+    oldPlayerX = player.x;         // sync tracker — no spurious updateMesh on frame 1
+    oldPlayerY = player.y;
+    printf("Level %d loaded. Boxes: %d  Player: (%d,%d)\n",
+           index + 1, grid.boxesRemaining, player.x, player.y);
+}
 
 // Function prototypes
 static void InitGame(void);
-static void UpdateGame(void);
-static void RenderGame(void);
 static void MouseButtonCallback(GLFWwindow* window, int button, int action, int mods);
 static void KeyCallback(GLFWwindow* window, int key, int scancode, int action, int mods);
 
 int main() {
-    GLFWwindow* window = window_create(width, height, "Sokoban");
+    GLFWwindow* window = window_create(WIDTH, HEIGHT, "Sokoban");
     if (!window) {
         std::cerr << "The window cannot be created\n";
         glfwTerminate();
@@ -34,25 +49,19 @@ int main() {
     }
 
     printf("Window created successfully\n");
-    
-    // Set callbacks
+
     glfwSetMouseButtonCallback(window, MouseButtonCallback);
     glfwSetKeyCallback(window, KeyCallback);
 
-    printf("Callbacks set\n");
-
-    // Initialize text rendering
     if (!Text_Init("assets/arial.ttf")) {
         fprintf(stderr, "Warning: Text rendering not available\n");
     } else {
         printf("Text rendering initialized\n");
     }
 
-    // Initialize shader
     shader = shader_create("shaders/shader.vert", "shaders/shader.frag");
     printf("Shader created, ID: %u\n", shader.id);
 
-    // Load levels
     if (!loadAllLevels("assets/levels")) {
         fprintf(stderr, "Failed to load levels from assets/levels/\n");
         glfwTerminate();
@@ -60,106 +69,92 @@ int main() {
     }
     printf("Levels loaded: %d\n", LEVEL_COUNT);
 
-    // Initialize menu system
-    Menu_Init(&g_Menu, 800, 600);
+    // IMPORTANT: Menu uses virtual 800x800 to match VIRTUAL_WIDTH/HEIGHT in graphics.cpp
+    Menu_Init(&g_Menu, 800, 800);
     g_Menu.currentState = MENU_STATE_MAIN;
-    printf("Menu initialized, state: %d\n", g_Menu.currentState);
-    
-    // Initialize 2D graphics for menu
-    Graphics_Init2D(width, height);
-    printf("2D graphics initialized\n");
+    printf("Menu initialized\n");
 
-    // Initialize game
+    // Prime the 2D projection with the initial window size
+    {
+        int fw, fh;
+        glfwGetFramebufferSize(window, &fw, &fh);
+        Graphics_Init2D(fw, fh);
+    }
+
     InitGame();
     printf("Game initialized\n");
 
-    // Main loop
     int frameCount = 0;
     while (!glfwWindowShouldClose(window)) {
-//        frameCount++;
-	    int actualWidth, actualHeight;
-	    glfwGetWindowSize(window, &actualWidth, &actualHeight);
-		
-        // Get mouse position for menu
+        frameCount++;
+
+        // Always get the CURRENT framebuffer size so resize / maximize works
+        int fbWidth, fbHeight;
+        glfwGetFramebufferSize(window, &fbWidth, &fbHeight);
+
+        // Mouse position (screen coords, top-left origin from GLFW)
         double mouseX, mouseY;
         glfwGetCursorPos(window, &mouseX, &mouseY);
-        
-        // Process menu input if menu is active
+
         if (g_Menu.currentState != MENU_STATE_PLAYING) {
+            // Refresh 2D projection for current framebuffer size every frame
+            Graphics_Init2D(fbWidth, fbHeight);
             Menu_ProcessInput(&g_Menu, window, mouseX, mouseY);
         } else {
-            // Store old player position to detect movement
             static int oldPlayerX = -1;
             static int oldPlayerY = -1;
-            
-            // Process game input
+
             processInput(window, grid, player, gameWon);
-            
-            // Check if player moved
+
             if (oldPlayerX != player.x || oldPlayerY != player.y) {
-                printf("Player moved from (%d,%d) to (%d,%d) - updating mesh\n", 
+                printf("Player moved from (%d,%d) to (%d,%d) - updating mesh\n",
                        oldPlayerX, oldPlayerY, player.x, player.y);
                 updateMesh(meshBuffers, grid);
                 oldPlayerX = player.x;
                 oldPlayerY = player.y;
             }
-            
-            // Check for level switching
+
             int levelSwitch = checkLevelSwitch(window, LEVEL_COUNT);
             if (levelSwitch >= 0 && levelSwitch < LEVEL_COUNT) {
                 printf("Switching to level %d\n", levelSwitch + 1);
                 currentLevel = levelSwitch;
                 loadLevel(LEVELS[currentLevel], grid, player);
                 updateMesh(meshBuffers, grid);
-                gameWon = false;  // Reset win flag
+                gameWon = false;
                 oldPlayerX = player.x;
                 oldPlayerY = player.y;
-                printf("Level loaded. Boxes to place: %d\n", grid.boxesRemaining);
             }
-            
-            // Check for ESC to return to menu
+
             if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
                 printf("ESC pressed - returning to menu\n");
                 g_Menu.currentState = MENU_STATE_MAIN;
             }
         }
 
-        // Clear screen
+        // ---- Clear ----
         glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
 
-        // Draw a test rectangle to verify rendering works
-        // glColor3f(1.0f, 0.0f, 0.0f);
-        // glBegin(GL_QUADS);
-        // glVertex2f(50, 50);
-        // glVertex2f(100, 50);
-        // glVertex2f(100, 100);
-        // glVertex2f(50, 100);
-        // glEnd();
-
         if (g_Menu.currentState == MENU_STATE_PLAYING) {
-            // Render game
+            // Game: shader renders into the NDC viewport set by Graphics_Init2D
+            Graphics_Init2D(fbWidth, fbHeight);
             shader_use(shader);
             renderMesh(meshBuffers);
-            
-            // Render game HUD
-            Graphics_Init2D(width, height);
-            char levelText[100];
-            sprintf(levelText, "Level: %d  Boxes: %d  Player: (%d,%d)", 
+
+            // HUD overlay (same virtual coordinate space)
+            char levelText[128];
+            sprintf(levelText, "Level: %d  Boxes: %d  Player: (%d,%d)",
                     currentLevel + 1, grid.boxesRemaining, player.x, player.y);
-//            Text_Render(levelText, 10, height - 30, 0.4f, (float[]){1.0f, 1.0f, 1.0f});
-            Text_Render(levelText, 10, 570, 0.4f, (float[]){1.0f, 1.0f, 1.0f});
-            
+            Text_Render(levelText, 10, 770, 0.4f, (float[]){1.0f, 1.0f, 1.0f});
+
             if (gameWon) {
-                Text_Render("LEVEL COMPLETE!", width/2 - 100, height/2, 1.0f, (float[]){0.0f, 1.0f, 0.0f});
+                Text_Render("LEVEL COMPLETE!", 300, 400, 1.0f, (float[]){0.0f, 1.0f, 0.0f});
             }
         } else {
-            // Render menu
-            Graphics_Init2D(actualWidth, actualHeight);
+            // Menu: 2D projection already set above
             Menu_Render(&g_Menu);
         }
 
-        // Check for OpenGL errors
         GLenum err = glGetError();
         if (err != GL_NO_ERROR && frameCount % 60 == 0) {
             printf("OpenGL error: 0x%x\n", err);
@@ -169,7 +164,6 @@ int main() {
         glfwPollEvents();
     }
 
-    // Cleanup
     cleanupMesh(meshBuffers);
     shader_destroy(&shader);
     Text_Cleanup();
@@ -181,30 +175,17 @@ int main() {
 static void InitGame(void) {
     player.x = -1;
     player.y = -1;
-    
+
     if (LEVEL_COUNT > 0) {
-        // Just initialize grid to empty
-        grid.width = 0;
-        grid.height = 0;
-        grid.tiles = NULL;
-        grid.playerX = -1;
-        grid.playerY = -1;
+        grid.width         = 0;
+        grid.height        = 0;
+        grid.tiles         = NULL;
+        grid.playerX       = -1;
+        grid.playerY       = -1;
         grid.boxesRemaining = 0;
-        
-        gameWon = false;
-        currentLevel = 0;
+        gameWon            = false;
+        currentLevel       = 0;
     }
-}
-
-static void UpdateGame(void) {
-    if (!gameWon) {
-        updateMesh(meshBuffers, grid);
-    }
-}
-
-static void RenderGame(void) {
-    shader_use(shader);
-    renderMesh(meshBuffers);
 }
 
 static void MouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
@@ -221,10 +202,7 @@ static void KeyCallback(GLFWwindow* window, int key, int scancode, int action, i
         if (g_Menu.currentState == MENU_STATE_PLAYING) {
             printf("ESC pressed: Returning to main menu\n");
             g_Menu.currentState = MENU_STATE_MAIN;
-        } else if (g_Menu.currentState == MENU_STATE_MAIN) {
-            printf("ESC pressed on main menu\n");
-            // Could add exit confirmation here
-        } else {
+        } else if (g_Menu.currentState != MENU_STATE_MAIN) {
             printf("ESC pressed: Returning to main menu from state %d\n", g_Menu.currentState);
             g_Menu.currentState = MENU_STATE_MAIN;
         }
